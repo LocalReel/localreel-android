@@ -1,0 +1,646 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  Animated,
+  FlatList,
+  Image,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+  type ViewToken,
+} from 'react-native'
+import { useIsFocused } from '@react-navigation/native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { StatusBar } from 'expo-status-bar'
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake'
+import { LinearGradient } from 'expo-linear-gradient'
+import { useVideoPlayer, VideoView } from 'expo-video'
+import {
+  Bookmark,
+  Heart,
+  Pause,
+  Play,
+  Volume2,
+  VolumeX,
+} from 'lucide-react-native'
+
+import { authHeaders, fetchFeed, saveState, thumbnailUrl, type Connection } from '../api'
+import { useApp } from '../AppContext'
+import { usePlayback, playbackUri } from '../playback'
+import { Text } from '../components/Text'
+import { formatDuration } from '../format'
+import { radius, space, type Theme } from '../theme'
+import type { FeedItem } from '../types'
+
+/**
+ * The full-screen feed.
+ *
+ * One card per slide; only the active slide and its immediate neighbours mount
+ * a player. Swipe up/down, tap to pause, double-tap to like, hold the right
+ * third for 2脳, drag the bottom bar to seek. The gestures follow TikLocal's
+ * Flow; the visual language is LocalReel's.
+ */
+export function FlowScreen() {
+  const { connection, prefs, theme, updatePrefs } = useApp()
+  const insets = useSafeAreaInsets()
+  const focused = useIsFocused()
+  const { height: windowHeight } = useWindowDimensions()
+  const [items, setItems] = useState<FeedItem[]>([])
+  const [active, setActive] = useState(0)
+  const [height, setHeight] = useState(windowHeight)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [muted, setMuted] = useState(prefs.feedMuted)
+  const [states, setStates] = useState<
+    Record<number, { liked: boolean; favorite: boolean }>
+  >({})
+
+  useEffect(() => {
+    if (!focused) return
+    void activateKeepAwakeAsync().catch(() => {})
+    return () => {
+      void deactivateKeepAwake().catch(() => {})
+    }
+  }, [focused])
+
+  const load = useCallback(async () => {
+    if (!connection) return
+    setLoading(true)
+    try {
+      const page = await fetchFeed(connection, 60)
+      setItems(page.items)
+      setError(null)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The feed could not load.')
+    } finally {
+      setLoading(false)
+    }
+  }, [connection])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const stateOf = (item: FeedItem) => states[item.id] ?? { liked: item.liked, favorite: item.favorite }
+
+  const toggle = (item: FeedItem, key: 'liked' | 'favorite') => {
+    if (!connection) return
+    const current = stateOf(item)
+    const next = { ...current, [key]: !current[key] }
+    setStates(all => ({ ...all, [item.id]: next }))
+    void saveState(connection, item.id, { [key]: next[key] }).catch(() => {
+      setStates(all => ({ ...all, [item.id]: current }))
+    })
+  }
+
+  const onLayout = (event: LayoutChangeEvent) => {
+    const next = Math.round(event.nativeEvent.layout.height)
+    if (next > 0 && next !== height) setHeight(next)
+  }
+
+  const viewability = useRef({ itemVisiblePercentThreshold: 70 })
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: ViewToken<FeedItem>[] }) => {
+      const index = viewableItems[0]?.index
+      if (typeof index === 'number') setActive(index)
+    },
+  )
+
+  if (!connection) return null
+
+  return (
+    <View style={styles.root} onLayout={onLayout}>
+      {focused ? <StatusBar style="light" /> : null}
+      <FlatList
+        data={items}
+        keyExtractor={item => String(item.id)}
+        pagingEnabled
+        decelerationRate="fast"
+        showsVerticalScrollIndicator={false}
+        getItemLayout={(_data, index) => ({
+          index,
+          length: height,
+          offset: height * index,
+        })}
+        initialNumToRender={2}
+        windowSize={3}
+        onViewableItemsChanged={onViewableItemsChanged.current}
+        viewabilityConfig={viewability.current}
+        renderItem={({ item, index }) => (
+          <FlowCard
+            connection={connection}
+            item={item}
+            active={index === active && focused}
+            height={height}
+            muted={muted}
+            theme={theme}
+            compatible={prefs.compatible}
+            liked={stateOf(item).liked}
+            favorite={stateOf(item).favorite}
+            onLike={() => toggle(item, 'liked')}
+            onFavorite={() => toggle(item, 'favorite')}
+          />
+        )}
+      />
+
+      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <View style={styles.brand}>
+          <View style={[styles.brandBar, { backgroundColor: theme.accent }]} />
+          <Text variant="kicker" tone="white">
+            FLOW
+          </Text>
+        </View>
+        <View style={styles.topRight}>
+          <Text variant="caption" tone="white" style={styles.counter}>
+            {items.length > 0 ? `${active + 1} / ${items.length}` : '—'}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={muted ? 'Unmute feed' : 'Mute feed'}
+            onPress={() => {
+              const next = !muted
+              setMuted(next)
+              updatePrefs({ feedMuted: next })
+            }}
+            style={[styles.roundButton, { backgroundColor: theme.scrim }]}
+          >
+            {muted ? (
+              <VolumeX color={theme.white} size={17} />
+            ) : (
+              <Volume2 color={theme.white} size={17} />
+            )}
+          </Pressable>
+        </View>
+      </View>
+
+      {!loading && items.length === 0 ? (
+        <View style={styles.empty}>
+          <Text variant="title" tone="white">
+            Flow is empty
+          </Text>
+          <Text variant="small" tone="muted" style={styles.emptyBody}>
+            {error ?? 'Add a source and scan it in the LocalReel console; the feed fills itself.'}
+          </Text>
+          <Pressable onPress={() => void load()} style={[styles.retry, { borderColor: theme.accent }]}>
+            <Text variant="caption" tone="accent">
+              Try again
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+function FlowCard({
+  connection,
+  item,
+  active,
+  height,
+  muted,
+  theme,
+  compatible,
+  liked,
+  favorite,
+  onLike,
+  onFavorite,
+}: {
+  connection: Connection
+  item: FeedItem
+  active: boolean
+  height: number
+  muted: boolean
+  theme: Theme
+  compatible: boolean
+  liked: boolean
+  favorite: boolean
+  onLike: () => void
+  onFavorite: () => void
+}) {
+  const poster = thumbnailUrl(connection, item.thumbnail_path)
+
+  return (
+    <View style={{ height, backgroundColor: '#000' }}>
+      {poster ? (
+        <Image
+          source={{ uri: poster, headers: authHeaders(connection) }}
+          style={StyleSheet.absoluteFill}
+          resizeMode="cover"
+          blurRadius={22}
+        />
+      ) : null}
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)' }]} />
+
+      {active ? (
+        <ActiveFlow
+          connection={connection}
+          item={item}
+          muted={muted}
+          poster={poster}
+          theme={theme}
+          compatible={compatible}
+          liked={liked}
+          favorite={favorite}
+          onLike={onLike}
+          onFavorite={onFavorite}
+        />
+      ) : (
+        <FlowPoster poster={poster} connection={connection} />
+      )}
+    </View>
+  )
+}
+
+/**
+ * Only the visible card asks the server how to play and mounts a player.
+ *
+ * Preparing all sixty slides at once would queue a transcode for every file in
+ * the feed the moment the tab opens; a neighbour is a nicety, not worth that.
+ */
+function ActiveFlow({
+  connection,
+  item,
+  muted,
+  poster,
+  theme,
+  compatible,
+  liked,
+  favorite,
+  onLike,
+  onFavorite,
+}: {
+  connection: Connection
+  item: FeedItem
+  muted: boolean
+  poster: string | null
+  theme: Theme
+  compatible: boolean
+  liked: boolean
+  favorite: boolean
+  onLike: () => void
+  onFavorite: () => void
+}) {
+  const playback = usePlayback(connection, item.id, compatible)
+  const uri = playbackUri(connection, playback.playback)
+  if (!uri) {
+    return (
+      <Pressable style={styles.loading} onPress={playback.retry}>
+        <Text variant="caption" tone="white">
+          {playback.error ?? 'Preparing playback…'}
+        </Text>
+        {playback.error ? (
+          <Text variant="caption" tone="accent" style={styles.retryText}>
+            Tap to try again
+          </Text>
+        ) : null}
+      </Pressable>
+    )
+  }
+  return (
+    <FlowVideo
+      key={uri}
+      uri={uri}
+      headers={authHeaders(connection)}
+      muted={muted}
+      poster={poster}
+      item={item}
+      theme={theme}
+      liked={liked}
+      favorite={favorite}
+      onLike={onLike}
+      onFavorite={onFavorite}
+    />
+  )
+}
+
+function FlowPoster({
+  poster,
+  connection,
+}: {
+  poster: string | null
+  connection: Connection
+}) {
+  if (!poster) return null
+  return (
+    <Image
+      source={{ uri: poster, headers: authHeaders(connection) }}
+      style={[StyleSheet.absoluteFill, { opacity: 0.55 }]}
+      resizeMode="contain"
+    />
+  )
+}
+
+function FlowVideo({
+  uri,
+  headers,
+  muted,
+  poster,
+  item,
+  theme,
+  liked,
+  favorite,
+  onLike,
+  onFavorite,
+}: {
+  uri: string
+  headers: Record<string, string>
+  muted: boolean
+  poster: string | null
+  item: FeedItem
+  theme: Theme
+  liked: boolean
+  favorite: boolean
+  onLike: () => void
+  onFavorite: () => void
+}) {
+  const [paused, setPaused] = useState(false)
+  const [rate, setRate] = useState(1)
+  const [position, setPosition] = useState(0)
+  const [duration, setDuration] = useState(item.duration)
+  const [burst, setBurst] = useState(0)
+  const [failed, setFailed] = useState(false)
+  const [barWidth, setBarWidth] = useState(1)
+  const lastTap = useRef(0)
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const player = useVideoPlayer({ uri, headers }, created => {
+    created.loop = true
+    created.muted = muted
+  })
+
+  useEffect(() => {
+    player.muted = muted
+  }, [muted, player])
+
+  useEffect(() => {
+    player.playbackRate = rate
+  }, [player, rate])
+
+  useEffect(() => {
+    if (paused) player.pause()
+    else player.play()
+  }, [paused, player])
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setPosition(player.currentTime ?? 0)
+      const nextDuration = player.duration ?? 0
+      if (nextDuration > 0) setDuration(nextDuration)
+      if (player.status === 'error') setFailed(true)
+    }, 500)
+    return () => clearInterval(timer)
+  }, [player])
+
+  useEffect(() => () => {
+    if (tapTimer.current) clearTimeout(tapTimer.current)
+  }, [])
+
+  const togglePause = () => {
+    const now = Date.now()
+    if (now - lastTap.current < 300) {
+      lastTap.current = 0
+      if (tapTimer.current) clearTimeout(tapTimer.current)
+      onLike()
+      setBurst(value => value + 1)
+      return
+    }
+    lastTap.current = now
+    tapTimer.current = setTimeout(() => {
+      tapTimer.current = null
+      if (lastTap.current === now) setPaused(value => !value)
+    }, 260)
+  }
+
+  const seek = (ratio: number) => {
+    const next = Math.max(0, Math.min(1, ratio)) * (duration || item.duration)
+    player.currentTime = next
+    setPosition(next)
+  }
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <VideoView
+        player={player}
+        style={StyleSheet.absoluteFill}
+        contentFit="contain"
+        nativeControls={false}
+        fullscreenOptions={{ enable: false }}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={paused ? 'Play video' : 'Pause video'}
+        onPress={togglePause}
+        onLongPress={() => setRate(2)}
+        onPressOut={() => setRate(1)}
+        delayLongPress={420}
+        style={StyleSheet.absoluteFill}
+      />
+
+      <LinearGradient
+        colors={['rgba(0,0,0,0.55)', 'transparent', 'rgba(0,0,0,0.82)']}
+        locations={[0, 0.35, 1]}
+        style={StyleSheet.absoluteFill}
+        pointerEvents="none"
+      />
+
+      {paused ? (
+        <View style={styles.centerIcon} pointerEvents="none">
+          <Play color="#fffdf8" size={54} fill="rgba(0,0,0,0.35)" />
+        </View>
+      ) : null}
+      {rate > 1 ? (
+        <View style={styles.rateBadge}>
+          <Text variant="caption" tone="white" style={styles.rateText}>
+            {rate}脳 speed
+          </Text>
+        </View>
+      ) : null}
+      {failed ? (
+        <View style={styles.loading}>
+          <Text variant="caption" tone="white">
+            This file cannot be played by the phone's video decoder.
+          </Text>
+        </View>
+      ) : null}
+      {burst > 0 ? <HeartBurst key={burst} theme={theme} /> : null}
+
+      <View style={[styles.bottom, { paddingBottom: 14 }]}>
+        <View style={styles.info}>
+          <Text variant="kicker" tone="accent">
+            {item.series_title ? 'EPISODE' : 'FROM YOUR LIBRARY'}
+          </Text>
+          <Text variant="title" tone="white" numberOfLines={2} style={styles.title}>
+            {item.series_title ?? item.title ?? item.filename}
+          </Text>
+          <Text variant="caption" tone="muted">
+            {item.series_title && item.episode != null ? `Episode ${item.episode} 路 ` : ''}
+            {formatDuration(duration || item.duration)}
+          </Text>
+        </View>
+        <View style={styles.rail}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: liked }}
+            onPress={onLike}
+            style={styles.action}
+          >
+            <Heart
+              color={liked ? theme.liked : theme.white}
+              size={27}
+              fill={liked ? theme.liked : 'transparent'}
+            />
+            <Text variant="caption" tone="white">
+              {liked ? 'Liked' : 'Like'}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ selected: favorite }}
+            onPress={onFavorite}
+            style={styles.action}
+          >
+            <Bookmark
+              color={favorite ? theme.accent : theme.white}
+              size={25}
+              fill={favorite ? theme.accent : 'transparent'}
+            />
+            <Text variant="caption" tone="white">
+              {favorite ? 'Saved' : 'Save'}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
+
+      <View style={styles.seekRow}>
+        <Text variant="caption" tone="white" style={styles.time}>
+          {formatDuration(position)}
+        </Text>
+        <View
+          onLayout={event => setBarWidth(Math.max(1, event.nativeEvent.layout.width))}
+          onStartShouldSetResponder={() => true}
+          onMoveShouldSetResponder={() => true}
+          onResponderGrant={event => seek(event.nativeEvent.locationX / barWidth)}
+          onResponderMove={event => seek(event.nativeEvent.locationX / barWidth)}
+          style={styles.seekHit}
+        >
+          <View style={styles.seekTrack}>
+            <View
+              style={[
+                styles.seekFill,
+                {
+                  width: `${Math.min(100, (position / Math.max(1, duration || item.duration)) * 100)}%`,
+                  backgroundColor: theme.accent,
+                },
+              ]}
+            />
+          </View>
+        </View>
+        <Text variant="caption" tone="white" style={styles.time}>
+          {formatDuration(duration || item.duration)}
+        </Text>
+      </View>
+    </View>
+  )
+}
+
+function HeartBurst({ theme }: { theme: Theme }) {
+  const scale = useRef(new Animated.Value(0.4)).current
+  const opacity = useRef(new Animated.Value(1)).current
+  useEffect(() => {
+    Animated.parallel([
+      Animated.spring(scale, { toValue: 1.15, useNativeDriver: true, friction: 4 }),
+      Animated.timing(opacity, { toValue: 0, duration: 700, delay: 260, useNativeDriver: true }),
+    ]).start()
+  }, [opacity, scale])
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.burst, { opacity, transform: [{ scale }] }]}
+    >
+      <Heart color={theme.liked} size={96} fill={theme.liked} />
+    </Animated.View>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#000' },
+  topBar: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    left: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.lg,
+    paddingBottom: space.sm,
+  },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  brandBar: { width: 4, height: 15, borderRadius: 2 },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  counter: { fontVariant: ['tabular-nums'] },
+  roundButton: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 17,
+  },
+  loading: {
+    position: 'absolute',
+    top: '45%',
+    right: 0,
+    left: 0,
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: space.xl,
+  },
+  retryText: { marginTop: 2 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md, padding: space.xl },
+  emptyBody: { textAlign: 'center', maxWidth: 300, lineHeight: 20 },
+  retry: { paddingHorizontal: space.lg, paddingVertical: 8, borderWidth: 1, borderRadius: radius.pill },
+  centerIcon: { position: 'absolute', top: '44%', right: 0, left: 0, alignItems: 'center' },
+  rateBadge: {
+    position: 'absolute',
+    top: 92,
+    alignSelf: 'center',
+    paddingHorizontal: space.md,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(0,0,0,0.48)',
+  },
+  rateText: { fontWeight: '700' },
+  burst: { position: 'absolute', top: '38%', alignSelf: 'center' },
+  bottom: {
+    position: 'absolute',
+    right: space.lg,
+    bottom: 54,
+    left: space.lg,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: space.lg,
+  },
+  info: { flex: 1, gap: 4 },
+  title: { color: '#fffdf8' },
+  rail: { alignItems: 'center', gap: space.lg },
+  action: { alignItems: 'center', gap: 4 },
+  seekRow: {
+    position: 'absolute',
+    right: space.lg,
+    bottom: 16,
+    left: space.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  seekHit: { flex: 1, paddingVertical: 10 },
+  seekTrack: {
+    height: 3,
+    overflow: 'hidden',
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.3)',
+  },
+  seekFill: { height: '100%' },
+  time: { fontVariant: ['tabular-nums'], minWidth: 38 },
+})
+

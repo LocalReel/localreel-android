@@ -1,0 +1,265 @@
+import type {
+  AuthStatus,
+  DeviceLoginResponse,
+  FeedPage,
+  Health,
+  Media,
+  MediaDetail,
+  MediaPage,
+  MediaState,
+  Playback,
+  SeriesDetail,
+  SeriesList,
+  StatePatch,
+  Track,
+  User,
+} from './types'
+
+/**
+ * The LocalReel server, as the Android app sees it.
+ *
+ * Every request carries a bearer device token. That is deliberate: a native
+ * player issues its own HTTP Range requests and cannot share a browser cookie
+ * jar, so the token has to be a header the app can hand to ExoPlayer as well.
+ */
+
+export class ApiError extends Error {
+  status: number
+  code: string
+
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.code = code
+  }
+}
+
+export interface Connection {
+  baseUrl: string
+  token: string
+  user: User
+  /** Added by the app once it has fetched /auth/me or the health endpoint. */
+  serverName?: string
+}
+
+const REQUEST_TIMEOUT_MS = 20_000
+
+export function normalizeBaseUrl(raw: string): string {
+  let value = raw.trim()
+  if (!value) throw new Error('Enter the address shown in LocalReel.')
+  if (!/^https?:\/\//i.test(value)) value = `http://${value}`
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    throw new Error('Use an address like http://192.168.1.20:3001')
+  }
+  if (!url.hostname) throw new Error('Use an address like http://192.168.1.20:3001')
+  return `${url.protocol}//${url.host}`
+}
+
+async function readError(response: Response): Promise<ApiError> {
+  let code = `http_${response.status}`
+  let message = `The server answered ${response.status}.`
+  try {
+    const body = (await response.json()) as {
+      error?: { code?: string; message?: string }
+    }
+    if (body.error?.code) code = body.error.code
+    if (body.error?.message) message = body.error.message
+  } catch {
+    // A non-JSON error body keeps the status message.
+  }
+  return new ApiError(response.status, code, message)
+}
+
+async function request<T>(
+  connection: Connection,
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  try {
+    const headers = new Headers(init.headers)
+    headers.set('Authorization', `Bearer ${connection.token}`)
+    headers.set('Accept', 'application/json')
+    if (init.body && !headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json')
+    }
+    const response = await fetch(`${connection.baseUrl}${path}`, {
+      ...init,
+      headers,
+      signal: controller.signal,
+    })
+    if (!response.ok) throw await readError(response)
+    if (response.status === 204) return undefined as T
+    return (await response.json()) as T
+  } catch (cause) {
+    if (cause instanceof ApiError) throw cause
+    if (cause instanceof Error && cause.name === 'AbortError') {
+      throw new ApiError(0, 'timeout', 'The server did not answer in time.')
+    }
+    throw new ApiError(
+      0,
+      'network',
+      cause instanceof Error ? cause.message : 'The server is unreachable.',
+    )
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Sign in and receive a long-lived device token. */
+export async function deviceLogin(
+  baseUrl: string,
+  username: string,
+  password: string,
+  deviceName: string,
+): Promise<DeviceLoginResponse> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  try {
+    const response = await fetch(`${normalizeBaseUrl(baseUrl)}/api/v1/auth/device`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ username, password, name: deviceName }),
+      signal: controller.signal,
+    })
+    if (!response.ok) throw await readError(response)
+    return (await response.json()) as DeviceLoginResponse
+  } catch (cause) {
+    if (cause instanceof ApiError) throw cause
+    if (cause instanceof Error && cause.name === 'AbortError') {
+      throw new ApiError(0, 'timeout', 'The server did not answer in time.')
+    }
+    throw new ApiError(
+      0,
+      'network',
+      cause instanceof Error ? cause.message : 'The server is unreachable.',
+    )
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+export function fetchAuthStatus(connection: Connection): Promise<AuthStatus> {
+  return request<AuthStatus>(connection, '/api/v1/auth/status')
+}
+
+export function fetchMe(connection: Connection): Promise<User> {
+  return request<User>(connection, '/api/v1/auth/me')
+}
+
+export function fetchHealth(connection: Connection): Promise<Health> {
+  return request<Health>(connection, '/api/v1/health')
+}
+
+export function fetchFeed(connection: Connection, limit = 60): Promise<FeedPage> {
+  return request<FeedPage>(connection, `/api/v1/feed?limit=${limit}`)
+}
+
+export interface MediaQuery {
+  q?: string
+  filter?: 'favorites' | 'continue'
+  limit?: number
+  offset?: number
+}
+
+export function fetchMedia(connection: Connection, query: MediaQuery = {}): Promise<MediaPage> {
+  const params = new URLSearchParams()
+  if (query.q) params.set('q', query.q)
+  if (query.filter) params.set('filter', query.filter)
+  params.set('limit', String(query.limit ?? 40))
+  if (query.offset) params.set('offset', String(query.offset))
+  return request<MediaPage>(connection, `/api/v1/media?${params.toString()}`)
+}
+
+export function fetchSeries(connection: Connection): Promise<SeriesList> {
+  return request<SeriesList>(connection, '/api/v1/series')
+}
+
+export function fetchSeriesDetail(connection: Connection, id: string): Promise<SeriesDetail> {
+  return request<SeriesDetail>(connection, `/api/v1/series/${encodeURIComponent(id)}`)
+}
+
+export function fetchMediaDetail(connection: Connection, id: number): Promise<MediaDetail> {
+  return request<MediaDetail>(connection, `/api/v1/media/${id}`)
+}
+
+export function preparePlayback(
+  connection: Connection,
+  id: number,
+  options: { format?: 'hls'; retry?: boolean } = {},
+): Promise<Playback> {
+  const params = new URLSearchParams()
+  if (options.format) params.set('format', options.format)
+  if (options.retry) params.set('retry', 'true')
+  const suffix = params.toString() ? `?${params.toString()}` : ''
+  return request<Playback>(connection, `/api/v1/media/${id}/playback${suffix}`, {
+    method: 'POST',
+  })
+}
+
+export function fetchTracks(connection: Connection, id: number): Promise<Track[]> {
+  return request<Track[]>(connection, `/api/v1/media/${id}/tracks`)
+}
+
+export function fetchState(connection: Connection, id: number): Promise<MediaState> {
+  return request<MediaState>(connection, `/api/v1/media/${id}/state`)
+}
+
+export function saveState(
+  connection: Connection,
+  id: number,
+  patch: StatePatch,
+): Promise<MediaState> {
+  return request<MediaState>(connection, `/api/v1/media/${id}/state`, {
+    method: 'PUT',
+    body: JSON.stringify(patch),
+  })
+}
+
+/** Revoke this app's own token when the user disconnects. */
+export async function revokeThisDevice(connection: Connection): Promise<void> {
+  try {
+    await request<void>(connection, '/api/v1/auth/device/revoke', { method: 'POST' })
+  } catch {
+    // Forgetting the connection must work while the server is offline.
+  }
+}
+
+export function authHeaders(connection: Connection): Record<string, string> {
+  return { Authorization: `Bearer ${connection.token}` }
+}
+
+/** Join an asset directory and a relative path, escaping each segment. */
+export function assetUrl(
+  baseUrl: string,
+  prefix: string,
+  path: string | null | undefined,
+): string | null {
+  if (!path) return null
+  const escaped = path.split('/').map(encodeURIComponent).join('/')
+  return `${baseUrl}${prefix}/${escaped}`
+}
+
+export function thumbnailUrl(connection: Connection, path: string | null | undefined): string | null {
+  return assetUrl(connection.baseUrl, '/thumbnails', path)
+}
+
+export function posterUrl(connection: Connection, path: string | null | undefined): string | null {
+  return assetUrl(connection.baseUrl, '/posters', path)
+}
+
+export function streamUrl(connection: Connection, id: number): string {
+  return `${connection.baseUrl}/api/v1/media/${id}/stream`
+}
+
+export function episodeLabel(media: Pick<Media, 'series_title' | 'episode' | 'title'>): string {
+  if (media.series_title && media.episode != null) {
+    return `${media.series_title} · Episode ${media.episode}`
+  }
+  return media.title ?? media.series_title ?? 'Untitled'
+}
