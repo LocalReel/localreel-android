@@ -1,6 +1,8 @@
 /** Display helpers shared by the screens. */
 
-import { t } from './i18n'
+// The `.ts` suffix keeps the Node --experimental-strip-types tests able to
+// resolve it; Metro handles an explicit extension too.
+import { t } from './i18n.ts'
 
 export function formatDuration(seconds: number | null | undefined): string {
   if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return '—'

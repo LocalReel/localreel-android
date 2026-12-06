@@ -1,5 +1,3 @@
-import { getLocales } from 'expo-localization'
-
 /**
  * The app speaks the phone's language by default.
  *
@@ -309,10 +307,16 @@ const dictionaries: Record<Locale, Record<MessageKey, string>> = { en, zh }
 
 let active: Locale = 'en'
 
-/** The phone's language, once, without asking anyone to pick it. */
+/**
+ * The phone's language, once, without asking anyone to pick it.
+ *
+ * `Intl` follows the system locale on Hermes, so this needs no native module and
+ * stays testable under Node (which has the same API). A device that reports a
+ * Chinese tag — zh-CN, zh-TW, zh-Hans — gets Chinese; everything else English.
+ */
 export function deviceLocale(): Locale {
   try {
-    const tag = getLocales()[0]?.languageTag ?? ''
+    const tag = new Intl.DateTimeFormat().resolvedOptions().locale ?? ''
     return tag.toLowerCase().startsWith('zh') ? 'zh' : 'en'
   } catch {
     return 'en'
