@@ -7,6 +7,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# The release job creates a GitHub Release; the default token is read-only in a
+# new repository, which is the 403 that failed the first tag.
+permissions:
+  contents: write
+
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
