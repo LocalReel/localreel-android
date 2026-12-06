@@ -20,6 +20,7 @@ import { Screen } from '../components/Screen'
 import { SectionHeader } from '../components/SectionHeader'
 import { Text } from '../components/Text'
 import { formatDuration, greeting } from '../format'
+import { t } from '../i18n'
 import { radius, space } from '../theme'
 import type { FeedItem, SeriesSummary } from '../types'
 import { useThumbnail } from '../useThumbnail'
@@ -51,7 +52,7 @@ export function HomeScreen() {
         setSeries(nextSeries.items)
         setError(null)
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Could not load the library.')
+        setError(cause instanceof Error ? cause.message : t('home.loadError'))
       } finally {
         setLoading(false)
         setRefreshing(false)
@@ -104,8 +105,10 @@ export function HomeScreen() {
           <Text variant="display">{greeting()}</Text>
           <Text variant="small" tone="muted" style={styles.intro}>
             {feed.length > 0
-              ? `${feed.length} things ready from your own library.`
-              : 'Your own library, on your own network.'}
+              ? t(feed.length === 1 ? 'home.readyOne' : 'home.readyMany', {
+                  count: feed.length,
+                })
+              : t('home.readyEmpty')}
           </Text>
         </View>
 
@@ -114,7 +117,7 @@ export function HomeScreen() {
             <Text variant="small" tone="danger">
               {error}
             </Text>
-            <Button title="Try again" variant="secondary" full={false} onPress={() => void load()} />
+            <Button title={t('common.retry')} variant="secondary" full={false} onPress={() => void load()} />
           </View>
         ) : null}
 
@@ -124,7 +127,7 @@ export function HomeScreen() {
 
         {continueItems.length > 1 ? (
           <View style={styles.section}>
-            <SectionHeader kicker="PICK UP WHERE YOU LEFT OFF" title="Continue watching" />
+            <SectionHeader kicker={t('home.continueKicker')} title={t('home.continueTitle')} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={styles.row}>
                 {continueItems.map(item => (
@@ -143,7 +146,7 @@ export function HomeScreen() {
 
         {series.length > 0 ? (
           <View style={styles.section}>
-            <SectionHeader kicker="ONE FOLDER, ONE SHOW" title="Series" />
+            <SectionHeader kicker={t('home.seriesKicker')} title={t('home.seriesTitle')} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               <View style={styles.row}>
                 {series.slice(0, 12).map(item => (
@@ -160,7 +163,7 @@ export function HomeScreen() {
         ) : null}
 
         <View style={styles.section}>
-          <SectionHeader kicker="FROM THE LIBRARY" title="More to watch" />
+          <SectionHeader kicker={t('home.moreKicker')} title={t('home.moreTitle')} />
           {recent.length > 0 ? (
             <View style={styles.grid}>
               {recent.map(item => (
@@ -175,8 +178,8 @@ export function HomeScreen() {
             </View>
           ) : !loading ? (
             <EmptyState
-              title="Nothing here yet"
-              body="Add a folder in the LocalReel console and run a scan; the library fills itself."
+              title={t('home.emptyTitle')}
+              body={t('home.emptyBody')}
             />
           ) : null}
         </View>
@@ -199,7 +202,7 @@ function HeroCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Continue ${item.title ?? item.filename}`}
+      accessibilityLabel={`${t('home.continue')} ${item.title ?? item.filename}`}
       onPress={onPress}
       style={({ pressed }) => [
         styles.hero,
@@ -217,13 +220,15 @@ function HeroCard({
       <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }]} />
       <View style={styles.heroContent}>
         <Text variant="kicker" tone="accent">
-          {item.position > 0 ? 'CONTINUE WATCHING' : 'START HERE'}
+          {item.position > 0 ? t('home.continueWatching') : t('home.startHere')}
         </Text>
         <Text variant="title" numberOfLines={2} style={styles.heroTitle}>
           {item.series_title ?? item.title ?? item.filename}
         </Text>
         <Text variant="caption" tone="muted">
-          {item.series_title && item.episode != null ? `Episode ${item.episode} · ` : ''}
+          {item.series_title && item.episode != null
+            ? `${t('flow.episode')} ${item.episode} · `
+            : ''}
           {formatDuration(item.duration)}
         </Text>
         {item.position > 0 && item.duration > 0 ? (
@@ -241,7 +246,7 @@ function HeroCard({
         ) : null}
         <View style={styles.heroAction}>
           <Button
-            title={item.position > 0 ? 'Continue' : 'Play'}
+            title={item.position > 0 ? t('home.continue') : t('home.play')}
             variant="primary"
             full={false}
             onPress={onPress}
@@ -288,7 +293,9 @@ function SeriesCard({
         {item.title}
       </Text>
       <Text variant="caption" tone="faint">
-        {item.episode_count} episodes
+        {t(item.episode_count === 1 ? 'common.episodesOne' : 'common.episodesMany', {
+          count: item.episode_count,
+        })}
       </Text>
     </Pressable>
   )

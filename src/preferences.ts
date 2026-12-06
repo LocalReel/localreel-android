@@ -1,12 +1,17 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
 import type { AccentName, ThemeName } from './theme'
+import type { LanguagePreference } from './i18n'
 
 const PREFERENCES_KEY = 'localreel.android.preferences.v1'
 
 export interface Preferences {
   theme: ThemeName
   accent: AccentName
+  /** `system` follows the phone; `en` / `zh` pin one. */
+  language: LanguagePreference
+  /** Player level, 0–1; mute is a separate switch so it can restore this. */
+  watchVolume: number
   feedMuted: boolean
   watchMuted: boolean
   autoNext: boolean
@@ -17,6 +22,8 @@ export interface Preferences {
 export const DEFAULT_PREFERENCES: Preferences = {
   theme: 'cinema',
   accent: 'tungsten',
+  language: 'system',
+  watchVolume: 1,
   feedMuted: true,
   watchMuted: false,
   autoNext: true,
@@ -38,6 +45,12 @@ export function normalizePreferences(value: unknown): Preferences {
       stored.accent === 'steel'
         ? stored.accent
         : 'tungsten',
+    language:
+      stored.language === 'en' || stored.language === 'zh' ? stored.language : 'system',
+    watchVolume:
+      typeof stored.watchVolume === 'number' && Number.isFinite(stored.watchVolume)
+        ? Math.min(1, Math.max(0, stored.watchVolume))
+        : DEFAULT_PREFERENCES.watchVolume,
     feedMuted: boolOr(stored.feedMuted, DEFAULT_PREFERENCES.feedMuted),
     watchMuted: boolOr(stored.watchMuted, DEFAULT_PREFERENCES.watchMuted),
     autoNext: boolOr(stored.autoNext, DEFAULT_PREFERENCES.autoNext),

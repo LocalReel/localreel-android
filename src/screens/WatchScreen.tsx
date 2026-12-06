@@ -28,6 +28,7 @@ import { Button } from '../components/Button'
 import { Text } from '../components/Text'
 import { formatDuration } from '../format'
 import { usePlayback, playbackUri } from '../playback'
+import { t } from '../i18n'
 import { radius, space } from '../theme'
 import type { Media, MediaDetail, MediaState } from '../types'
 import type { RootStackParamList } from '../navigation'
@@ -35,7 +36,7 @@ import type { RootStackParamList } from '../navigation'
 type Props = NativeStackScreenProps<RootStackParamList, 'Watch'>
 
 export function WatchScreen({ route, navigation }: Props) {
-  const { connection, prefs, theme } = useApp()
+  const { connection, prefs, theme, updatePrefs } = useApp()
   const id = route.params.id
   const [compatible, setCompatible] = useState(prefs.compatible)
   const playback = usePlayback(connection, id, compatible)
@@ -55,7 +56,7 @@ export function WatchScreen({ route, navigation }: Props) {
         setState(nextState)
       })
       .catch(cause => {
-        if (active) setLoadError(cause instanceof Error ? cause.message : 'Could not load this file.')
+        if (active) setLoadError(cause instanceof Error ? cause.message : t('watch.loadError'))
       })
     return () => {
       active = false
@@ -99,7 +100,7 @@ export function WatchScreen({ route, navigation }: Props) {
     detail?.metadata?.title ??
     (detail?.series_title && detail.episode != null
       ? `${detail.series_title} · E${detail.episode}`
-      : detail?.title ?? detail?.filename ?? 'Loading…')
+      : detail?.title ?? detail?.filename ?? t('watch.loading'))
 
   const saveProgress = useCallback(
     (position: number, duration: number) => {
@@ -124,6 +125,8 @@ export function WatchScreen({ route, navigation }: Props) {
           accent={theme.accent}
           startAt={state?.position ?? 0}
           initialMuted={prefs.watchMuted}
+          initialVolume={prefs.watchVolume}
+          onVolumeChange={value => updatePrefs({ watchVolume: value })}
           autoNext={prefs.autoNext}
           nextId={next?.id ?? null}
           onSave={saveProgress}
@@ -135,14 +138,14 @@ export function WatchScreen({ route, navigation }: Props) {
           <Pressable onPress={() => navigation.goBack()} style={styles.back}>
             <ChevronLeft color="#fffdf8" size={20} />
             <Text variant="small" tone="white">
-              Back
+              {t('watch.back')}
             </Text>
           </Pressable>
           <View style={styles.statusBody}>
             <Text variant="title" tone="white" style={styles.centerText}>
               {playback.status === 'failed'
-                ? 'This file could not be prepared.'
-                : 'Preparing playback…'}
+                ? t('watch.failed')
+                : t('watch.preparing')}
             </Text>
             {playback.error ? (
               <Text variant="small" tone="muted" style={styles.centerText}>
@@ -157,14 +160,14 @@ export function WatchScreen({ route, navigation }: Props) {
             {playback.status === 'failed' ? (
               <View style={styles.statusActions}>
                 <Button
-                  title="Try again"
+                  title={t('common.retry')}
                   variant="secondary"
                   full={false}
                   onPress={playback.retry}
                 />
                 {!compatible ? (
                   <Button
-                    title="Try compatible mode"
+                    title={t('watch.tryCompatible')}
                     variant="ghost"
                     full={false}
                     onPress={() => setCompatible(true)}
@@ -186,6 +189,8 @@ function WatchPlayer({
   accent,
   startAt,
   initialMuted,
+  initialVolume,
+  onVolumeChange,
   autoNext,
   nextId,
   onSave,
@@ -198,6 +203,8 @@ function WatchPlayer({
   accent: string
   startAt: number
   initialMuted: boolean
+  initialVolume: number
+  onVolumeChange: (value: number) => void
   autoNext: boolean
   nextId: number | null
   onSave: (position: number, duration: number) => void
@@ -207,6 +214,7 @@ function WatchPlayer({
   const insets = useSafeAreaInsets()
   const [paused, setPaused] = useState(false)
   const [muted, setMuted] = useState(initialMuted)
+  const [volume, setVolume] = useState(initialVolume)
   const [position, setPosition] = useState(0)
   const [duration, setDuration] = useState(0)
   const [ended, setEnded] = useState(false)
@@ -226,6 +234,11 @@ function WatchPlayer({
   useEffect(() => {
     player.muted = muted
   }, [muted, player])
+
+  // Mute is a switch, not the level: unmuting restores what the slider said.
+  useEffect(() => {
+    player.volume = Math.min(1, Math.max(0, volume))
+  }, [player, volume])
 
   useEffect(() => {
     if (paused) player.pause()
@@ -313,7 +326,7 @@ function WatchPlayer({
       />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={paused ? 'Play' : 'Pause'}
+        accessibilityLabel={paused ? t('watch.play') : t('watch.pause')}
         onPress={() => setPaused(value => !value)}
         style={StyleSheet.absoluteFill}
       />
@@ -321,7 +334,7 @@ function WatchPlayer({
       <View style={[styles.top, { paddingTop: insets.top + 8 }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('watch.back')}
           onPress={onBack}
           style={[styles.round, { backgroundColor: 'rgba(0,0,0,0.42)' }]}
         >
@@ -333,7 +346,7 @@ function WatchPlayer({
         {nextId ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Next episode"
+            accessibilityLabel={t('watch.next')}
             onPress={onNext}
             style={[styles.round, { backgroundColor: 'rgba(0,0,0,0.42)' }]}
           >
@@ -353,11 +366,11 @@ function WatchPlayer({
       {ended ? (
         <View style={styles.ended}>
           <Text variant="title" tone="white">
-            Finished
+            {t('watch.finished')}
           </Text>
           <View style={styles.statusActions}>
-            <Button title="Play again" variant="secondary" full={false} onPress={() => seek(0)} />
-            {nextId ? <Button title="Next episode" full={false} onPress={onNext} /> : null}
+            <Button title={t('watch.playAgain')} variant="secondary" full={false} onPress={() => seek(0)} />
+            {nextId ? <Button title={t('watch.next')} full={false} onPress={onNext} /> : null}
           </View>
         </View>
       ) : null}
@@ -365,10 +378,10 @@ function WatchPlayer({
       {failed ? (
         <View style={styles.ended}>
           <Text variant="title" tone="white">
-            The decoder could not play this file.
+            {t('watch.decoderFailed')}
           </Text>
           <Text variant="small" tone="muted">
-            Try compatible mode from the previous screen, or the next episode.
+            {t('watch.decoderHint')}
           </Text>
         </View>
       ) : null}
@@ -397,7 +410,7 @@ function WatchPlayer({
         <View style={styles.row}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={paused ? 'Play' : 'Pause'}
+            accessibilityLabel={paused ? t('watch.play') : t('watch.pause')}
             onPress={() => setPaused(value => !value)}
             style={styles.control}
           >
@@ -411,21 +424,51 @@ function WatchPlayer({
             {formatDuration(position)} / {formatDuration(duration)}
           </Text>
           <View style={styles.grow} />
+          <View style={styles.volumeGroup}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={muted ? t('watch.unmute') : t('watch.mute')}
+              onPress={() => setMuted(value => !value)}
+              style={styles.control}
+            >
+              {muted || volume === 0 ? (
+                <VolumeX color="#fffdf8" size={21} />
+              ) : (
+                <Volume2 color="#fffdf8" size={21} />
+              )}
+            </Pressable>
+            <View
+              accessible
+              accessibilityRole="adjustable"
+              accessibilityLabel={t('watch.volume')}
+              accessibilityValue={{ min: 0, max: 100, now: Math.round(volume * 100) }}
+              style={styles.volumeTrack}
+              onStartShouldSetResponder={() => true}
+              onMoveShouldSetResponder={() => true}
+              onResponderGrant={event => {
+                const next = Math.min(1, Math.max(0, event.nativeEvent.locationX / 84))
+                setVolume(next)
+                if (next > 0 && muted) setMuted(false)
+                onVolumeChange(next)
+              }}
+              onResponderMove={event => {
+                const next = Math.min(1, Math.max(0, event.nativeEvent.locationX / 84))
+                setVolume(next)
+                if (next > 0 && muted) setMuted(false)
+                onVolumeChange(next)
+              }}
+            >
+              <View
+                style={[
+                  styles.volumeFill,
+                  { width: `${(muted ? 0 : volume) * 100}%`, backgroundColor: accent },
+                ]}
+              />
+            </View>
+          </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={muted ? 'Unmute' : 'Mute'}
-            onPress={() => setMuted(value => !value)}
-            style={styles.control}
-          >
-            {muted ? (
-              <VolumeX color="#fffdf8" size={21} />
-            ) : (
-              <Volume2 color="#fffdf8" size={21} />
-            )}
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Fullscreen"
+            accessibilityLabel={t('watch.fullscreen')}
             onPress={() => void videoRef.current?.enterFullscreen()}
             style={styles.control}
           >
@@ -444,6 +487,15 @@ const styles = StyleSheet.create({
   statusBody: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md },
   statusActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm },
   centerText: { textAlign: 'center' },
+  volumeGroup: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  volumeTrack: {
+    width: 84,
+    height: 4,
+    borderRadius: 2,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.28)',
+  },
+  volumeFill: { height: '100%', borderRadius: 2 },
   centerIcon: {
     position: 'absolute',
     top: '44%',

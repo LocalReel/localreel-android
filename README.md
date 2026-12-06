@@ -24,9 +24,14 @@ no analytics and no upload path.
 - **Watch** — the native player with a custom overlay: play/pause, seek, mute,
   fullscreen, next episode, resume from the server position, and progress saved
   back to the signed-in account.
-- **Settings** — two themes (the dark *Screening room* and the warm *Paper*),
-  four accents, Flow/player mute, autoplay next, keep-screen-on, and a
-  compatible (HLS-first) playback mode. Disconnecting revokes the device token.
+- **Settings** — the *Screening room* and *Paper* themes, four accents, a
+  language choice (phone language / English / 中文), playback preferences,
+  keep-screen-on and an HLS-first compatible mode. Disconnecting revokes the
+  token.
+- **Language** — the app follows the phone on first start (a Chinese phone opens
+  in Chinese), and Settings can pin English or 中文. Every screen is translated.
+- **Volume** — the single-file player has a level bar beside mute, and the level
+  is remembered.
 
 The UI is built from LocalReel's tokens: tungsten and moss accents, serif
 display type, IBM-Plex-like UI type, cards and a mobile-first settings list.

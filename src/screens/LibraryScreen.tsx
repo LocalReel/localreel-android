@@ -18,6 +18,7 @@ import { EmptyState } from '../components/EmptyState'
 import { MediaCard } from '../components/MediaCard'
 import { Screen } from '../components/Screen'
 import { Text } from '../components/Text'
+import { t, type MessageKey } from '../i18n'
 import { radius, space, type } from '../theme'
 import type { Media } from '../types'
 import type { RootStackParamList } from '../navigation'
@@ -25,10 +26,10 @@ import type { RootStackParamList } from '../navigation'
 type Nav = NativeStackNavigationProp<RootStackParamList>
 type Filter = 'all' | 'favorites' | 'continue'
 
-const FILTERS: Array<{ value: Filter; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'continue', label: 'Continue' },
-  { value: 'favorites', label: 'Saved' },
+const FILTERS: Array<{ value: Filter; label: MessageKey }> = [
+  { value: 'all', label: 'library.all' },
+  { value: 'continue', label: 'library.continuing' },
+  { value: 'favorites', label: 'library.saved' },
 ]
 
 const PAGE_SIZE = 30
@@ -80,7 +81,7 @@ export function LibraryScreen() {
         setError(null)
       } catch (cause) {
         if (request === requestId.current) {
-          setError(cause instanceof Error ? cause.message : 'Could not load the library.')
+          setError(cause instanceof Error ? cause.message : t('library.loadError'))
         }
       } finally {
         if (request === requestId.current) {
@@ -106,9 +107,11 @@ export function LibraryScreen() {
 
   const header = (
     <View style={styles.header}>
-      <Text variant="display">Library</Text>
+      <Text variant="display">{t('library.title')}</Text>
       <Text variant="small" tone="muted">
-        {total > 0 ? `${total} items on this server.` : 'Every file the server has indexed.'}
+        {total > 0
+          ? t(total === 1 ? 'library.countOne' : 'library.countMany', { count: total })
+          : t('library.countEmpty')}
       </Text>
       <View
         style={[
@@ -120,7 +123,7 @@ export function LibraryScreen() {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Search title, filename or path"
+          placeholder={t('library.search')}
           placeholderTextColor={theme.faint}
           selectionColor={theme.accent}
           autoCapitalize="none"
@@ -150,7 +153,7 @@ export function LibraryScreen() {
                 variant="caption"
                 style={{ color: active ? theme.accentInk : theme.muted, fontWeight: '600' }}
               >
-                {option.label}
+                {t(option.label)}
               </Text>
             </Pressable>
           )
@@ -181,11 +184,11 @@ export function LibraryScreen() {
         ListEmptyComponent={
           loading ? null : (
             <EmptyState
-              title={term || filter !== 'all' ? 'No matches' : 'The library is empty'}
+              title={t(term || filter !== 'all' ? 'library.noMatches' : 'library.empty')}
               body={
                 term || filter !== 'all'
-                  ? 'Try a different search or filter.'
-                  : 'Add a source in the LocalReel console, run a scan, and your files appear here.'
+                  ? t('library.differentSearch')
+                  : t('library.emptyBody')
               }
             />
           )
@@ -215,7 +218,7 @@ export function LibraryScreen() {
         ListFooterComponent={
           loadingMore ? (
             <Text variant="caption" tone="faint" style={styles.footer}>
-              Loading more…
+              {t('library.loadingMore')}
             </Text>
           ) : null
         }

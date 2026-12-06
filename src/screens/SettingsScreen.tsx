@@ -1,4 +1,5 @@
 import { Alert, Pressable, StyleSheet, View } from 'react-native'
+import Constants from 'expo-constants'
 import { Check, LogOut, Server, Sparkles } from 'lucide-react-native'
 
 import { useApp } from '../AppContext'
@@ -6,18 +7,25 @@ import { Button } from '../components/Button'
 import { Screen } from '../components/Screen'
 import { Text } from '../components/Text'
 import { SettingsCard, ToggleRow } from '../components/ToggleRow'
+import { t, type LanguagePreference, type MessageKey } from '../i18n'
 import { ACCENT_NAMES, THEMES, radius, space, themeWithAccent, type AccentName, type ThemeName } from '../theme'
 
-const THEME_COPY: Record<ThemeName, { title: string; body: string }> = {
-  cinema: { title: 'Screening room', body: 'Dark, warm, made for the couch.' },
-  paper: { title: 'Paper', body: 'Light and tactile, with a quieter palette.' },
+const THEME_COPY: Record<ThemeName, { title: MessageKey; body: MessageKey }> = {
+  cinema: { title: 'settings.cinema', body: 'settings.cinemaBody' },
+  paper: { title: 'settings.paper', body: 'settings.paperBody' },
 }
 
-const ACCENT_COPY: Record<AccentName, string> = {
-  tungsten: 'Tungsten',
-  mint: 'Mint',
-  rose: 'Rose',
-  steel: 'Steel',
+const LANGUAGES: Array<{ value: LanguagePreference; label: MessageKey }> = [
+  { value: 'system', label: 'settings.languageSystem' },
+  { value: 'zh', label: 'settings.languageChinese' },
+  { value: 'en', label: 'settings.languageEnglish' },
+]
+
+const ACCENT_COPY: Record<AccentName, MessageKey> = {
+  tungsten: 'accent.tungsten',
+  mint: 'accent.mint',
+  rose: 'accent.rose',
+  steel: 'accent.steel',
 }
 
 export function SettingsScreen() {
@@ -25,11 +33,11 @@ export function SettingsScreen() {
 
   const confirmSignOut = () => {
     Alert.alert(
-      'Disconnect this phone?',
-      'The app will forget the server and its device token. The library stays where it is.',
+      t('settings.disconnectPrompt'),
+      t('settings.disconnectBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Disconnect', style: 'destructive', onPress: () => void signOut() },
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('settings.disconnect'), style: 'destructive', onPress: () => void signOut() },
       ],
     )
   }
@@ -38,18 +46,17 @@ export function SettingsScreen() {
     <Screen scroll contentStyle={{ gap: space.xxl, paddingBottom: space.xxl }}>
       <View style={styles.head}>
         <Text variant="kicker" tone="accent">
-          THIS DEVICE
+          {t('settings.kicker')}
         </Text>
-        <Text variant="display">Settings</Text>
+        <Text variant="display">{t('settings.title')}</Text>
         <Text variant="small" tone="muted" style={styles.note}>
-          Playback and appearance live on this phone. Your library and account
-          stay on the server.
+          {t('settings.note')}
         </Text>
       </View>
 
       <View style={styles.section}>
         <Text variant="kicker" tone="muted" style={styles.sectionLabel}>
-          SERVER
+          {t('settings.server')}
         </Text>
         <SettingsCard>
           <View style={styles.serverRow}>
@@ -58,7 +65,7 @@ export function SettingsScreen() {
             </View>
             <View style={styles.serverCopy}>
               <Text variant="body" style={styles.strong}>
-                {connection?.baseUrl ?? 'Not connected'}
+                {connection?.baseUrl ?? t('settings.notConnected')}
               </Text>
               <Text variant="caption" tone="muted">
                 {connection?.user.username ?? ''} · {connection?.user.role ?? ''}
@@ -71,7 +78,48 @@ export function SettingsScreen() {
 
       <View style={styles.section}>
         <Text variant="kicker" tone="muted" style={styles.sectionLabel}>
-          APPEARANCE
+          {t('settings.language')}
+        </Text>
+        <SettingsCard>
+          <View style={styles.languageRow}>
+            {LANGUAGES.map(option => {
+              const active = prefs.language === option.value
+              return (
+                <Pressable
+                  key={option.value}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => updatePrefs({ language: option.value })}
+                  style={[
+                    styles.languageChip,
+                    {
+                      backgroundColor: active ? theme.accent : theme.raised,
+                      borderColor: active ? theme.accent : theme.line,
+                    },
+                  ]}
+                >
+                  <Text
+                    variant="caption"
+                    style={{
+                      color: active ? theme.accentInk : theme.muted,
+                      fontWeight: '600',
+                    }}
+                  >
+                    {t(option.label)}
+                  </Text>
+                </Pressable>
+              )
+            })}
+          </View>
+          <Text variant="caption" tone="muted" style={styles.languageNote}>
+            {t('settings.languageBody')}
+          </Text>
+        </SettingsCard>
+      </View>
+
+      <View style={styles.section}>
+        <Text variant="kicker" tone="muted" style={styles.sectionLabel}>
+          {t('settings.appearance')}
         </Text>
         <View style={styles.themes}>
           {(['cinema', 'paper'] as ThemeName[]).map(name => {
@@ -98,10 +146,10 @@ export function SettingsScreen() {
                   <View style={[styles.swatch, { backgroundColor: palette.accent }]} />
                 </View>
                 <Text variant="small" style={{ color: palette.fg, fontWeight: '700' }}>
-                  {THEME_COPY[name].title}
+                  {t(THEME_COPY[name].title)}
                 </Text>
                 <Text variant="caption" style={{ color: palette.muted }}>
-                  {THEME_COPY[name].body}
+                  {t(THEME_COPY[name].body)}
                 </Text>
                 {active ? (
                   <View style={[styles.check, { backgroundColor: palette.accent }]}>
@@ -116,10 +164,10 @@ export function SettingsScreen() {
         <View style={[styles.accentRow, { borderColor: theme.line, backgroundColor: theme.raised }]}>
           <View style={styles.accentCopy}>
             <Text variant="body" style={styles.strong}>
-              Accent
+              {t('settings.accent')}
             </Text>
             <Text variant="caption" tone="muted">
-              {ACCENT_COPY[prefs.accent]} draws the eye.
+              {t('settings.accentBody', { name: t(ACCENT_COPY[prefs.accent]) })}
             </Text>
           </View>
           <View style={styles.accentSwatches}>
@@ -130,7 +178,7 @@ export function SettingsScreen() {
                 <Pressable
                   key={name}
                   accessibilityRole="button"
-                  accessibilityLabel={ACCENT_COPY[name]}
+                  accessibilityLabel={t(ACCENT_COPY[name])}
                   accessibilityState={{ selected: active }}
                   onPress={() => updatePrefs({ accent: name })}
                   style={[
@@ -147,40 +195,40 @@ export function SettingsScreen() {
 
       <View style={styles.section}>
         <Text variant="kicker" tone="muted" style={styles.sectionLabel}>
-          PLAYBACK
+          {t('settings.playback')}
         </Text>
         <SettingsCard>
           <ToggleRow
-            label="Mute the Flow"
-            body="The feed starts quiet; unmute from the feed’s top bar."
+            label={t('settings.muteFlow')}
+            body={t('settings.muteFlowBody')}
             value={prefs.feedMuted}
             onValueChange={value => updatePrefs({ feedMuted: value })}
           />
           <View style={[styles.divider, { backgroundColor: theme.line }]} />
           <ToggleRow
-            label="Open the player muted"
-            body="The single-file player starts without sound."
+            label={t('settings.openMuted')}
+            body={t('settings.openMutedBody')}
             value={prefs.watchMuted}
             onValueChange={value => updatePrefs({ watchMuted: value })}
           />
           <View style={[styles.divider, { backgroundColor: theme.line }]} />
           <ToggleRow
-            label="Play the next episode"
-            body="When a file ends, move to the next one in the series."
+            label={t('settings.autoNext')}
+            body={t('settings.autoNextBody')}
             value={prefs.autoNext}
             onValueChange={value => updatePrefs({ autoNext: value })}
           />
           <View style={[styles.divider, { backgroundColor: theme.line }]} />
           <ToggleRow
-            label="Keep the screen on"
-            body="Stop the phone dimming while a video is playing."
+            label={t('settings.keepAwake')}
+            body={t('settings.keepAwakeBody')}
             value={prefs.keepAwake}
             onValueChange={value => updatePrefs({ keepAwake: value })}
           />
           <View style={[styles.divider, { backgroundColor: theme.line }]} />
           <ToggleRow
-            label="Compatible playback"
-            body="Ask the server for HLS first. Slower to start, but survives phone browsers and decoders that dislike direct MP4."
+            label={t('settings.compatible')}
+            body={t('settings.compatibleBody')}
             value={prefs.compatible}
             onValueChange={value => updatePrefs({ compatible: value })}
           />
@@ -189,22 +237,22 @@ export function SettingsScreen() {
 
       <View style={styles.section}>
         <Text variant="kicker" tone="muted" style={styles.sectionLabel}>
-          ABOUT
+          {t('settings.about')}
         </Text>
         <SettingsCard>
           <View style={styles.aboutRow}>
             <Sparkles color={theme.accent} size={17} />
             <Text variant="small" tone="muted" style={styles.aboutText}>
-              LocalReel for Android 0.1.0. The Flow and settings borrow their
-              shape from TikLocal’s LumaFold; the library, server and identity
-              are LocalReel’s.
+              {t('settings.aboutBody', {
+                version: Constants.expoConfig?.version ?? '0.1.0',
+              })}
             </Text>
           </View>
         </SettingsCard>
       </View>
 
       <Button
-        title="Disconnect this phone"
+        title={t('settings.disconnect')}
         variant="secondary"
         icon={<LogOut color={theme.fg} size={16} />}
         onPress={confirmSignOut}
@@ -232,6 +280,15 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   serverCopy: { flex: 1, gap: 2 },
+  languageRow: { flexDirection: 'row', gap: space.sm, padding: space.lg },
+  languageChip: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: space.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.sm,
+  },
+  languageNote: { paddingHorizontal: space.lg, paddingBottom: space.lg, lineHeight: 18 },
   strong: { fontWeight: '600' },
   dot: { width: 8, height: 8, borderRadius: 4 },
   themes: { flexDirection: 'row', gap: space.md },

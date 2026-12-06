@@ -15,6 +15,7 @@ import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
 import { Screen } from '../components/Screen'
 import { Text } from '../components/Text'
+import { t } from '../i18n'
 import { radius, space } from '../theme'
 import type { SeriesDetail, SeriesSummary } from '../types'
 import { useThumbnail } from '../useThumbnail'
@@ -41,7 +42,7 @@ export function ShowScreen({ route, navigation }: Props) {
         }
       })
       .catch(cause => {
-        if (active) setError(cause instanceof Error ? cause.message : 'Could not load this show.')
+        if (active) setError(cause instanceof Error ? cause.message : t('show.loadError'))
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -58,9 +59,12 @@ export function ShowScreen({ route, navigation }: Props) {
       <Screen>
         <Pressable onPress={() => navigation.goBack()} style={styles.back}>
           <ChevronLeft color={theme.fg} size={20} />
-          <Text variant="small">Back</Text>
+          <Text variant="small">{t('common.back')}</Text>
         </Pressable>
-        <EmptyState title="Show not found" body={error ?? 'This series is no longer in the library.'} />
+        <EmptyState
+          title={t('show.notFound')}
+          body={error ?? t('show.notFoundBody')}
+        />
       </Screen>
     )
   }
@@ -69,7 +73,7 @@ export function ShowScreen({ route, navigation }: Props) {
     return (
       <Screen>
         <Text variant="small" tone="muted">
-          Loading…
+          {t('common.loading')}
         </Text>
       </Screen>
     )
@@ -84,7 +88,7 @@ export function ShowScreen({ route, navigation }: Props) {
     <Screen scroll>
       <Pressable onPress={() => navigation.goBack()} style={styles.back}>
         <ChevronLeft color={theme.fg} size={20} />
-        <Text variant="small">Back</Text>
+        <Text variant="small">{t('common.back')}</Text>
       </Pressable>
 
       <ShowHero
@@ -95,9 +99,9 @@ export function ShowScreen({ route, navigation }: Props) {
       />
 
       <View style={styles.wallHead}>
-        <Text variant="title">Episodes</Text>
+        <Text variant="title">{t('show.episodes')}</Text>
         <Text variant="caption" tone="faint">
-          {series.episode_count} in this show
+          {t('show.inThisShow', { count: series.episode_count })}
         </Text>
       </View>
 
@@ -108,7 +112,7 @@ export function ShowScreen({ route, navigation }: Props) {
             <Pressable
               key={episode.id}
               accessibilityRole="button"
-              accessibilityLabel={`Episode ${episode.episode ?? index + 1}`}
+              accessibilityLabel={t('show.episodeAria', { number: episode.episode ?? index + 1 })}
               onPress={() => navigation.navigate('Watch', { id: episode.id })}
               style={({ pressed }) => [
                 styles.tile,
@@ -128,7 +132,7 @@ export function ShowScreen({ route, navigation }: Props) {
               </Text>
               {episode.missing_at ? (
                 <Text variant="caption" tone="danger">
-                  missing
+                  {t('show.missing')}
                 </Text>
               ) : null}
             </Pressable>
@@ -165,18 +169,21 @@ function ShowHero({
       <View style={[StyleSheet.absoluteFill, { backgroundColor: theme.scrim }]} />
       <View style={styles.heroContent}>
         <Text variant="kicker" tone="accent" style={styles.heroKicker}>
-          {series.episode_count} EPISODES
+          {t('show.episodesKicker', { count: series.episode_count })}
         </Text>
         <Text variant="display" tone="white" numberOfLines={2}>
           {series.title}
         </Text>
         <Text variant="caption" tone="muted">
-          {series.watched_count} watched · {Math.round(watched * 100)}% complete
+          {t('show.progress', {
+            watched: series.watched_count,
+            percent: Math.round(watched * 100),
+          })}
         </Text>
         {onContinue ? (
           <View style={styles.heroAction}>
             <Button
-              title="Continue"
+              title={t('show.continue')}
               icon={<Play color={theme.accentInk} size={15} fill={theme.accentInk} />}
               full={false}
               onPress={onContinue}

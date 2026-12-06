@@ -15,6 +15,7 @@ import { useApp } from '../AppContext'
 import { Button } from '../components/Button'
 import { Field } from '../components/Field'
 import { Text } from '../components/Text'
+import { t } from '../i18n'
 import { radius, space } from '../theme'
 
 /**
@@ -36,7 +37,7 @@ export function ConnectScreen() {
   const submit = async () => {
     setError(null)
     if (!baseUrl.trim() || !username.trim() || !password) {
-      setError('Fill in the server address and your account.')
+      setError(t('connect.fillAll'))
       return
     }
     setBusy(true)
@@ -48,7 +49,7 @@ export function ConnectScreen() {
           ? cause.message
           : cause instanceof Error
             ? cause.message
-            : 'Could not reach the server.',
+            : t('connect.unreachable'),
       )
     } finally {
       setBusy(false)
@@ -78,14 +79,13 @@ export function ConnectScreen() {
 
         <View style={styles.hero}>
           <Text variant="kicker" tone="accent">
-            YOUR OWN SCREENING ROOM
+            {t('connect.kicker')}
           </Text>
           <Text variant="display" style={styles.title}>
-            Your library,{'\n'}in your pocket.
+            {t('connect.title')}
           </Text>
           <Text variant="small" tone="muted" style={styles.subtitle}>
-            Sign in to LocalReel on the same Wi-Fi. Playback, progress and
-            favourites stay on your own machine.
+            {t('connect.body')}
           </Text>
         </View>
 
@@ -96,7 +96,7 @@ export function ConnectScreen() {
           ]}
         >
           <Field
-            label="Server address"
+            label={t('connect.server')}
             value={baseUrl}
             onChangeText={setBaseUrl}
             placeholder="http://192.168.1.20:3001"
@@ -104,10 +104,10 @@ export function ConnectScreen() {
             autoCorrect={false}
             keyboardType="url"
             returnKeyType="next"
-            hint="Shown in LocalReel → Console → Settings."
+            hint={t('connect.serverHint')}
           />
           <Field
-            label="Username"
+            label={t('connect.username')}
             value={username}
             onChangeText={setUsername}
             placeholder="owner"
@@ -116,7 +116,7 @@ export function ConnectScreen() {
             returnKeyType="next"
           />
           <Field
-            label="Password"
+            label={t('connect.password')}
             value={password}
             onChangeText={setPassword}
             placeholder="••••••••"
@@ -131,14 +131,13 @@ export function ConnectScreen() {
               </Text>
             </View>
           ) : null}
-          <Button title="Connect" onPress={() => void submit()} loading={busy} />
+          <Button title={t('connect.connect')} onPress={() => void submit()} loading={busy} />
         </View>
 
         <View style={styles.note}>
           <Wifi color={theme.faint} size={15} />
           <Text variant="caption" tone="faint" style={styles.noteText}>
-            This app talks only to your LocalReel server. There is no cloud, no
-            account with us and nothing to upload.
+            {t('connect.note')}
           </Text>
         </View>
       </ScrollView>

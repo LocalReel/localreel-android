@@ -30,6 +30,7 @@ import { useApp } from '../AppContext'
 import { usePlayback, playbackUri } from '../playback'
 import { Text } from '../components/Text'
 import { formatDuration } from '../format'
+import { t } from '../i18n'
 import { radius, space, type Theme } from '../theme'
 import type { FeedItem } from '../types'
 
@@ -72,7 +73,7 @@ export function FlowScreen() {
       setItems(page.items)
       setError(null)
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The feed could not load.')
+      setError(cause instanceof Error ? cause.message : t('flow.playError'))
     } finally {
       setLoading(false)
     }
@@ -157,7 +158,7 @@ export function FlowScreen() {
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={muted ? 'Unmute feed' : 'Mute feed'}
+            accessibilityLabel={muted ? t('flow.unmuteFeed') : t('flow.muteFeed')}
             onPress={() => {
               const next = !muted
               setMuted(next)
@@ -180,7 +181,7 @@ export function FlowScreen() {
             Flow is empty
           </Text>
           <Text variant="small" tone="muted" style={styles.emptyBody}>
-            {error ?? 'Add a source and scan it in the LocalReel console; the feed fills itself.'}
+            {error ?? t('flow.emptyBody')}
           </Text>
           <Pressable onPress={() => void load()} style={[styles.retry, { borderColor: theme.accent }]}>
             <Text variant="caption" tone="accent">
@@ -287,7 +288,7 @@ function ActiveFlow({
     return (
       <Pressable style={styles.loading} onPress={playback.retry}>
         <Text variant="caption" tone="white">
-          {playback.error ?? 'Preparing playback…'}
+          {playback.error ?? t('flow.preparing')}
         </Text>
         {playback.error ? (
           <Text variant="caption" tone="accent" style={styles.retryText}>
@@ -428,7 +429,7 @@ function FlowVideo({
       />
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={paused ? 'Play video' : 'Pause video'}
+        accessibilityLabel={paused ? t('flow.play') : t('flow.pause')}
         onPress={togglePause}
         onLongPress={() => setRate(2)}
         onPressOut={() => setRate(1)}
@@ -467,13 +468,13 @@ function FlowVideo({
       <View style={[styles.bottom, { paddingBottom: 14 }]}>
         <View style={styles.info}>
           <Text variant="kicker" tone="accent">
-            {item.series_title ? 'EPISODE' : 'FROM YOUR LIBRARY'}
+            {item.series_title ? t('flow.episode') : t('flow.fromLibrary')}
           </Text>
           <Text variant="title" tone="white" numberOfLines={2} style={styles.title}>
             {item.series_title ?? item.title ?? item.filename}
           </Text>
           <Text variant="caption" tone="muted">
-            {item.series_title && item.episode != null ? `Episode ${item.episode} 路 ` : ''}
+            {item.series_title && item.episode != null ? `${t('flow.episode')} ${item.episode} · ` : ''}
             {formatDuration(duration || item.duration)}
           </Text>
         </View>
@@ -490,7 +491,7 @@ function FlowVideo({
               fill={liked ? theme.liked : 'transparent'}
             />
             <Text variant="caption" tone="white">
-              {liked ? 'Liked' : 'Like'}
+              {liked ? t('flow.liked') : t('flow.like')}
             </Text>
           </Pressable>
           <Pressable
@@ -505,7 +506,7 @@ function FlowVideo({
               fill={favorite ? theme.accent : 'transparent'}
             />
             <Text variant="caption" tone="white">
-              {favorite ? 'Saved' : 'Save'}
+              {favorite ? t('flow.saved') : t('flow.save')}
             </Text>
           </Pressable>
         </View>

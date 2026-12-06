@@ -17,12 +17,15 @@ import {
   type Preferences,
 } from './preferences'
 import { clearConnection, loadConnection, saveConnection } from './storage'
+import { applyLocale, resolveLocale, type Locale } from './i18n'
 import { themeWithAccent, type Theme } from './theme'
 
 interface AppValue {
   connection: Connection | null
   prefs: Preferences
   theme: Theme
+  /** The language actually in use: the pinned one, or the phone's. */
+  locale: Locale
   booting: boolean
   signIn: (baseUrl: string, username: string, password: string) => Promise<void>
   signOut: () => Promise<void>
@@ -90,9 +93,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [prefs.accent, prefs.theme],
   )
 
+  // `t()` is a module function, not a hook, so the dictionary has to know the
+  // language before the tree below renders. Resolving it here means a change in
+  // Settings re-renders every consumer (they all read the context) with the
+  // new words already in place.
+  const locale = useMemo(() => resolveLocale(prefs.language), [prefs.language])
+  applyLocale(locale)
+
   const value = useMemo(
-    () => ({ connection, prefs, theme, booting, signIn, signOut, updatePrefs }),
-    [booting, connection, prefs, signIn, signOut, theme, updatePrefs],
+    () => ({ connection, prefs, theme, locale, booting, signIn, signOut, updatePrefs }),
+    [booting, connection, locale, prefs, signIn, signOut, theme, updatePrefs],
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
