@@ -12,7 +12,7 @@ import { ACCENT_NAMES, THEMES, radius, space, themeWithAccent, type AccentName, 
 
 const THEME_COPY: Record<ThemeName, { title: MessageKey; body: MessageKey }> = {
   cinema: { title: 'settings.cinema', body: 'settings.cinemaBody' },
-  paper: { title: 'settings.paper', body: 'settings.paperBody' },
+  daylight: { title: 'settings.paper', body: 'settings.paperBody' },
 }
 
 const LANGUAGES: Array<{ value: LanguagePreference; label: MessageKey }> = [

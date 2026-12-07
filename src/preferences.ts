@@ -38,7 +38,11 @@ function boolOr(value: unknown, fallback: boolean): boolean {
 export function normalizePreferences(value: unknown): Preferences {
   const stored = value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
   return {
-    theme: stored.theme === 'paper' ? 'paper' : 'cinema',
+    // The light theme is `daylight` now, the name the web has always used. A
+    // stored `paper` is a phone that has not been opened since the rename: it
+    // meant the same thing, so it migrates silently rather than resetting to
+    // cinema.
+    theme: stored.theme === 'daylight' || stored.theme === 'paper' ? 'daylight' : 'cinema',
     accent:
       stored.accent === 'mint' ||
       stored.accent === 'rose' ||

@@ -1,18 +1,35 @@
 import { Platform } from 'react-native'
 
+import {
+  ACCENT_NAMES as GENERATED_ACCENT_NAMES,
+  DEFAULT_ACCENT,
+  DEFAULT_THEME,
+  THEME_NAMES as GENERATED_THEME_NAMES,
+  accents,
+  themes,
+} from '../vendor/design/native/tokens'
+
 /**
  * LocalReel's visual language, on native.
  *
- * Two themes: `cinema` is the dark screening room shipped by the web UI;
- * `paper` is a warm, high-contrast reading theme inspired by TikLocal's
- * LumaFold. Both share the same semantic names, so every component reads from
- * the theme instead of carrying a colour of its own.
+ * The colours are **not declared here**. They come from `localreel-design` — the
+ * same DTCG sources the web app and the desktop shell read — so a palette change
+ * is one edit in one repository and all three surfaces follow. This file is the
+ * mapping from the design package's flat token names to the shape the screens
+ * already use, plus the two scales (space, type) that are native-specific.
+ *
+ * Two names differ on purpose: the design package calls the light theme
+ * `daylight`, which is what the web has always called it. The phone used to call
+ * it `paper` with its own values; that name and those values are gone, and
+ * `preferences.ts` migrates a stored `paper` on read.
  */
-export type ThemeName = 'cinema' | 'paper'
-export type AccentName = 'tungsten' | 'mint' | 'rose' | 'steel'
+export type ThemeName = (typeof GENERATED_THEME_NAMES)[number]
+export type AccentName = (typeof GENERATED_ACCENT_NAMES)[number]
 
-export const THEME_NAMES: ThemeName[] = ['cinema', 'paper']
-export const ACCENT_NAMES: AccentName[] = ['tungsten', 'mint', 'rose', 'steel']
+export const THEME_NAMES: ThemeName[] = [...GENERATED_THEME_NAMES]
+export const ACCENT_NAMES: AccentName[] = [...GENERATED_ACCENT_NAMES]
+
+export { DEFAULT_ACCENT, DEFAULT_THEME }
 
 export interface Theme {
   name: ThemeName
@@ -36,79 +53,53 @@ export interface Theme {
   isDark: boolean
 }
 
-const cinema: Theme = {
-  name: 'cinema',
-  bg: '#0a0a0b',
-  raised: '#121214',
-  sunken: '#060607',
-  fg: '#f4f1ea',
-  muted: '#a9a29a',
-  faint: '#847d75',
-  line: 'rgba(255,255,255,0.08)',
-  lineStrong: 'rgba(255,255,255,0.16)',
-  accent: '#f2a33c',
-  accentInk: '#1a1206',
-  accentSoft: 'rgba(242,163,60,0.14)',
-  liked: '#ff7a5c',
-  danger: '#ff7364',
-  success: '#79d99a',
-  white: '#fffdf8',
-  scrim: 'rgba(6,6,7,0.72)',
-  overlay: 'rgba(0,0,0,0.44)',
-  isDark: true,
+function theme(name: ThemeName): Theme {
+  const source = themes[name]
+  return {
+    name,
+    bg: source.bg,
+    raised: source.bgRaised,
+    sunken: source.bgSunken,
+    fg: source.fg,
+    muted: source.fgMuted,
+    faint: source.fgFaint,
+    line: source.line,
+    lineStrong: source.lineStrong,
+    accent: source.accent,
+    accentInk: source.accentInk,
+    accentSoft: source.accentSoft,
+    liked: source.liked,
+    danger: source.danger,
+    success: source.success,
+    white: source.white,
+    scrim: source.scrim,
+    overlay: source.overlay,
+    isDark: source.colorScheme === 'dark',
+  }
 }
 
-const paper: Theme = {
-  name: 'paper',
-  bg: '#f1ebdd',
-  raised: '#faf6ec',
-  sunken: '#e7dfce',
-  fg: '#17231d',
-  muted: '#5f6a62',
-  faint: '#7d837b',
-  line: 'rgba(23,35,29,0.12)',
-  lineStrong: 'rgba(23,35,29,0.22)',
-  accent: '#d9633b',
-  accentInk: '#fffdf8',
-  accentSoft: 'rgba(217,99,59,0.12)',
-  liked: '#b02a1c',
-  danger: '#b02a1c',
-  success: '#1f6b3a',
-  white: '#fffdf8',
-  scrim: 'rgba(23,35,29,0.62)',
-  overlay: 'rgba(0,0,0,0.28)',
-  isDark: false,
-}
-
-export const THEMES: Record<ThemeName, Theme> = { cinema, paper }
-
-interface AccentColors {
-  accent: string
-  accentInk: string
-  accentSoft: string
-}
-
-const CINEMA_ACCENTS: Record<AccentName, AccentColors> = {
-  tungsten: { accent: '#f2a33c', accentInk: '#1a1206', accentSoft: 'rgba(242,163,60,0.14)' },
-  mint: { accent: '#5fd6a4', accentInk: '#04140d', accentSoft: 'rgba(95,214,164,0.14)' },
-  rose: { accent: '#f28ba8', accentInk: '#1d050c', accentSoft: 'rgba(242,139,168,0.14)' },
-  steel: { accent: '#8ab4f8', accentInk: '#05101f', accentSoft: 'rgba(138,180,248,0.14)' },
-}
-
-const PAPER_ACCENTS: Record<AccentName, AccentColors> = {
-  tungsten: { accent: '#b4532e', accentInk: '#fff8ef', accentSoft: 'rgba(180,83,46,0.12)' },
-  mint: { accent: '#0f6b4a', accentInk: '#f6fffb', accentSoft: 'rgba(15,107,74,0.12)' },
-  rose: { accent: '#9c2f4d', accentInk: '#fff5f7', accentSoft: 'rgba(156,47,77,0.12)' },
-  steel: { accent: '#1f4f9c', accentInk: '#f5f9ff', accentSoft: 'rgba(31,79,156,0.12)' },
+export const THEMES: Record<ThemeName, Theme> = {
+  cinema: theme('cinema'),
+  daylight: theme('daylight'),
 }
 
 /** Apply the chosen accent over the theme's base colours. */
 export function themeWithAccent(name: ThemeName, accent: AccentName): Theme {
   const base = THEMES[name]
-  const colours = (name === 'cinema' ? CINEMA_ACCENTS : PAPER_ACCENTS)[accent]
-  return { ...base, ...colours }
+  const colours = accents[name][accent]
+  return {
+    ...base,
+    accent: colours.accent,
+    accentInk: colours.accentInk,
+    accentSoft: colours.accentSoft,
+  }
 }
 
+/**
+ * Family names, not sizes: the faces themselves ship from the design package and
+ * are loaded by `expo-font` at start-up. The fallbacks are what Android and iOS
+ * give us if a face is missing.
+ */
 export const fonts = {
   display: Platform.OS === 'ios' ? 'Georgia' : 'serif',
   body: Platform.OS === 'ios' ? 'System' : 'sans-serif',
