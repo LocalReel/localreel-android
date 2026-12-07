@@ -24,7 +24,7 @@ no analytics and no upload path.
 - **Watch** — the native player with a custom overlay: play/pause, seek, mute,
   fullscreen, next episode, resume from the server position, and progress saved
   back to the signed-in account.
-- **Settings** — the *Screening room* and *Paper* themes, four accents, a
+- **Settings** — the *Screening room* and *Daylight* themes, four accents, a
   language choice (phone language / English / 中文), playback preferences,
   keep-screen-on and an HLS-first compatible mode. Disconnecting revokes the
   token.
@@ -33,8 +33,20 @@ no analytics and no upload path.
 - **Volume** — the single-file player has a level bar beside mute, and the level
   is remembered.
 
-The UI is built from LocalReel's tokens: tungsten and moss accents, serif
-display type, IBM-Plex-like UI type, cards and a mobile-first settings list.
+The UI is built from LocalReel's tokens. The palette is **not** declared in
+this repository: `src/theme.ts` derives it from `vendor/design/native/tokens.ts`,
+the same generated output the web app and the desktop shell read, so a colour
+change is one edit in `localreel-design`. `src/design.test.ts` enforces it -- any
+`#hex` or `rgba(...)` left in `src/` fails the suite.
+
+```powershell
+cd ..\localreel-design; node build.mjs
+cd ..\localreel-android
+Copy-Item ..\localreel-design\dist\native\tokens.ts vendor\design\native\ -Force
+Copy-Item ..\localreel-design\dist\manifest.json vendor\design\ -Force
+Copy-Item ..\localreel-design\dist\.hash vendor\design\ -Force
+npm test
+```
 
 ## TikLocal / LumaFold attribution
 

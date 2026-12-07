@@ -8,11 +8,11 @@ import { Screen } from '../components/Screen'
 import { Text } from '../components/Text'
 import { SettingsCard, ToggleRow } from '../components/ToggleRow'
 import { t, type LanguagePreference, type MessageKey } from '../i18n'
-import { ACCENT_NAMES, THEMES, radius, space, themeWithAccent, type AccentName, type ThemeName } from '../theme'
+import { ACCENT_NAMES, THEME_NAMES, THEMES, radius, space, themeWithAccent, type AccentName, type ThemeName } from '../theme'
 
 const THEME_COPY: Record<ThemeName, { title: MessageKey; body: MessageKey }> = {
   cinema: { title: 'settings.cinema', body: 'settings.cinemaBody' },
-  daylight: { title: 'settings.paper', body: 'settings.paperBody' },
+  daylight: { title: 'settings.daylight', body: 'settings.daylightBody' },
 }
 
 const LANGUAGES: Array<{ value: LanguagePreference; label: MessageKey }> = [
@@ -122,7 +122,11 @@ export function SettingsScreen() {
           {t('settings.appearance')}
         </Text>
         <View style={styles.themes}>
-          {(['cinema', 'paper'] as ThemeName[]).map(name => {
+          {/* The list comes from the design package, not from a literal here:
+              the last time it was written out by hand it still offered `paper`
+              after the theme had been renamed, and the `as ThemeName[]` cast
+              hid that from the type checker. */}
+          {THEME_NAMES.map(name => {
             const palette = THEMES[name]
             const active = prefs.theme === name
             return (
