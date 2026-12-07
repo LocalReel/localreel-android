@@ -21,7 +21,7 @@ import { SectionHeader } from '../components/SectionHeader'
 import { Text } from '../components/Text'
 import { formatDuration, greeting } from '../format'
 import { t } from '../i18n'
-import { radius, space } from '../theme'
+import { media, radius, space } from '../theme'
 import type { FeedItem, SeriesSummary } from '../types'
 import { useThumbnail } from '../useThumbnail'
 import type { RootStackParamList } from '../navigation'
@@ -316,12 +316,12 @@ const styles = StyleSheet.create({
     gap: space.sm,
     padding: space.lg,
   },
-  heroTitle: { color: '#fffdf8' },
+  heroTitle: { color: media.white },
   heroTrack: {
     height: 3,
     overflow: 'hidden',
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.24)',
+    backgroundColor: media.controlHover,
   },
   heroFill: { height: '100%' },
   heroAction: { flexDirection: 'row', marginTop: space.xs },

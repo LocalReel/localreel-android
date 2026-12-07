@@ -16,7 +16,7 @@ import { EmptyState } from '../components/EmptyState'
 import { Screen } from '../components/Screen'
 import { Text } from '../components/Text'
 import { t } from '../i18n'
-import { radius, space } from '../theme'
+import { media, radius, space } from '../theme'
 import type { SeriesDetail, SeriesSummary } from '../types'
 import { useThumbnail } from '../useThumbnail'
 import type { RootStackParamList } from '../navigation'
@@ -214,7 +214,9 @@ const styles = StyleSheet.create({
     gap: space.sm,
     padding: space.lg,
   },
-  heroKicker: { color: '#f2a33c' },
+  // The accent comes from `tone="accent"` on the Text. Repeating it here as a
+  // colour is how this one carried a literal.
+  heroKicker: {},
   heroAction: { flexDirection: 'row', marginTop: space.sm },
   wallHead: {
     flexDirection: 'row',

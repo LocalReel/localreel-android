@@ -6,8 +6,9 @@ import {
   DEFAULT_THEME,
   THEME_NAMES as GENERATED_THEME_NAMES,
   accents,
+  media,
   themes,
-} from '../vendor/design/native/tokens'
+} from '../vendor/design/native/tokens.ts'
 
 /**
  * LocalReel's visual language, on native.
@@ -31,6 +32,14 @@ export const ACCENT_NAMES: AccentName[] = [...GENERATED_ACCENT_NAMES]
 
 export { DEFAULT_ACCENT, DEFAULT_THEME }
 
+/**
+ * On the picture, not on the page: video chrome is light-on-dark whatever the
+ * theme is doing, so these never move with it. The design package names them
+ * `media-veil` and so on; the prefix is dropped here because they are already
+ * reached as `media.veil`.
+ */
+export { media }
+
 export interface Theme {
   name: ThemeName
   bg: string
@@ -47,7 +56,6 @@ export interface Theme {
   liked: string
   danger: string
   success: string
-  white: string
   scrim: string
   overlay: string
   isDark: boolean
@@ -71,7 +79,6 @@ function theme(name: ThemeName): Theme {
     liked: source.liked,
     danger: source.danger,
     success: source.success,
-    white: source.white,
     scrim: source.scrim,
     overlay: source.overlay,
     isDark: source.colorScheme === 'dark',

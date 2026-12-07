@@ -33,7 +33,6 @@ export const themes = {
     warningSoft: "rgba(240, 198, 90, 0.12)",
     scrim: "rgba(6, 6, 7, 0.72)",
     overlay: "rgba(0, 0, 0, 0.44)",
-    white: "#fffdf8",
     shadow1: "0 1px 2px rgba(0, 0, 0, 0.4)",
     shadow2: "0 8px 24px rgba(0, 0, 0, 0.45)",
     shadow3: "0 24px 64px rgba(0, 0, 0, 0.55)",
@@ -64,7 +63,6 @@ export const themes = {
     warningSoft: "rgba(122, 83, 0, 0.12)",
     scrim: "rgba(20, 17, 12, 0.55)",
     overlay: "rgba(0, 0, 0, 0.28)",
-    white: "#fffdf8",
     shadow1: "0 1px 2px rgba(26, 23, 18, 0.12)",
     shadow2: "0 8px 24px rgba(26, 23, 18, 0.12)",
     shadow3: "0 24px 64px rgba(26, 23, 18, 0.16)",
@@ -130,6 +128,36 @@ export const accents = {
     accentQuiet: "rgba(31, 79, 156, 0.28)",
     },
   },
+} as const
+
+/**
+ * On the picture, not on the page.
+ *
+ * Video chrome is light-on-dark whatever the app theme is, so these do not move
+ * with `data-theme` — a caption that washed out in daylight would be a bug, not
+ * a theme.
+ */
+export const media = {
+    void: "#000000",
+    pure: "#ffffff",
+    stage: "#050506",
+    stageRaised: "#0b0b0d",
+    stageRaisedHigh: "#17171a",
+    glass: "#141416",
+    glassStrong: "#28282c",
+    scrim: "rgba(5, 5, 6, 0.32)",
+    veilSoft: "rgba(0, 0, 0, 0.32)",
+    veil: "rgba(0, 0, 0, 0.45)",
+    veilHeavy: "rgba(0, 0, 0, 0.55)",
+    veilStrong: "rgba(0, 0, 0, 0.82)",
+    white: "#fffdf8",
+    controlStrong: "rgba(255, 255, 255, 0.28)",
+    scrimStrong: "rgba(5, 5, 6, 0.72)",
+    fg: "#f4f1ea",
+    fgMuted: "rgba(244, 241, 234, 0.72)",
+    control: "rgba(255, 255, 255, 0.14)",
+    controlHover: "rgba(255, 255, 255, 0.24)",
+    line: "rgba(255, 255, 255, 0.18)",
 } as const
 
 export const primitives = {

@@ -4,7 +4,7 @@ import { Film, Play } from 'lucide-react-native'
 import type { Connection } from '../api'
 import { useApp } from '../AppContext'
 import { useThumbnail } from '../useThumbnail'
-import { radius, space } from '../theme'
+import { media, radius, space } from '../theme'
 import { Text } from './Text'
 
 export interface PosterItem {
@@ -75,10 +75,10 @@ export function MediaCard({
           </View>
         )}
         <View style={[styles.playChip, { backgroundColor: theme.scrim }]}>
-          <Play color={theme.white} size={12} fill={theme.white} />
+          <Play color={media.white} size={12} fill={media.white} />
         </View>
         {progress > 0 ? (
-          <View style={[styles.track, { backgroundColor: 'rgba(255,255,255,0.24)' }]}>
+          <View style={[styles.track, { backgroundColor: media.controlHover }]}>
             <View style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: theme.accent }]} />
           </View>
         ) : null}

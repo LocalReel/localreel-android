@@ -9,7 +9,7 @@ import {
 } from 'react-native'
 
 import { useApp } from '../AppContext'
-import { radius, space } from '../theme'
+import { radius, space, media } from '../theme'
 import { Text } from './Text'
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -48,7 +48,7 @@ export function Button({
     variant === 'primary'
       ? theme.accentInk
       : variant === 'danger'
-        ? theme.white
+        ? media.white
         : variant === 'secondary'
           ? theme.fg
           : theme.accent

@@ -29,7 +29,7 @@ import { Text } from '../components/Text'
 import { formatDuration } from '../format'
 import { usePlayback, playbackUri } from '../playback'
 import { t } from '../i18n'
-import { radius, space } from '../theme'
+import { media, radius, space } from '../theme'
 import type { Media, MediaDetail, MediaState } from '../types'
 import type { RootStackParamList } from '../navigation'
 
@@ -136,7 +136,7 @@ export function WatchScreen({ route, navigation }: Props) {
       ) : (
         <View style={styles.status}>
           <Pressable onPress={() => navigation.goBack()} style={styles.back}>
-            <ChevronLeft color="#fffdf8" size={20} />
+            <ChevronLeft color={media.white} size={20} />
             <Text variant="small" tone="white">
               {t('watch.back')}
             </Text>
@@ -336,9 +336,9 @@ function WatchPlayer({
           accessibilityRole="button"
           accessibilityLabel={t('watch.back')}
           onPress={onBack}
-          style={[styles.round, { backgroundColor: 'rgba(0,0,0,0.42)' }]}
+          style={[styles.round, { backgroundColor: media.veil }]}
         >
-          <ChevronLeft color="#fffdf8" size={20} />
+          <ChevronLeft color={media.white} size={20} />
         </Pressable>
         <Text variant="small" tone="white" numberOfLines={1} style={styles.topTitle}>
           {title}
@@ -348,9 +348,9 @@ function WatchPlayer({
             accessibilityRole="button"
             accessibilityLabel={t('watch.next')}
             onPress={onNext}
-            style={[styles.round, { backgroundColor: 'rgba(0,0,0,0.42)' }]}
+            style={[styles.round, { backgroundColor: media.veil }]}
           >
-            <ChevronRight color="#fffdf8" size={20} />
+            <ChevronRight color={media.white} size={20} />
           </Pressable>
         ) : (
           <View style={styles.round} />
@@ -359,7 +359,7 @@ function WatchPlayer({
 
       {paused && !ended ? (
         <View style={styles.centerIcon} pointerEvents="none">
-          <Play color="#fffdf8" size={58} fill="rgba(0,0,0,0.32)" />
+          <Play color={media.white} size={58} fill={media.veilSoft} />
         </View>
       ) : null}
 
@@ -415,9 +415,9 @@ function WatchPlayer({
             style={styles.control}
           >
             {paused ? (
-              <Play color="#fffdf8" size={24} fill="#fffdf8" />
+              <Play color={media.white} size={24} fill={media.white} />
             ) : (
-              <Pause color="#fffdf8" size={24} fill="#fffdf8" />
+              <Pause color={media.white} size={24} fill={media.white} />
             )}
           </Pressable>
           <Text variant="caption" tone="white" style={styles.time}>
@@ -432,9 +432,9 @@ function WatchPlayer({
               style={styles.control}
             >
               {muted || volume === 0 ? (
-                <VolumeX color="#fffdf8" size={21} />
+                <VolumeX color={media.white} size={21} />
               ) : (
-                <Volume2 color="#fffdf8" size={21} />
+                <Volume2 color={media.white} size={21} />
               )}
             </Pressable>
             <View
@@ -472,7 +472,7 @@ function WatchPlayer({
             onPress={() => void videoRef.current?.enterFullscreen()}
             style={styles.control}
           >
-            <Maximize color="#fffdf8" size={20} />
+            <Maximize color={media.white} size={20} />
           </Pressable>
         </View>
       </View>
@@ -481,7 +481,7 @@ function WatchPlayer({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000' },
+  root: { flex: 1, backgroundColor: media.void },
   status: { flex: 1, paddingHorizontal: space.xl },
   back: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: space.md, paddingTop: 48 },
   statusBody: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.md },
@@ -493,7 +493,7 @@ const styles = StyleSheet.create({
     height: 4,
     borderRadius: 2,
     overflow: 'hidden',
-    backgroundColor: 'rgba(255,255,255,0.28)',
+    backgroundColor: media.controlStrong,
   },
   volumeFill: { height: '100%', borderRadius: 2 },
   centerIcon: {
@@ -535,7 +535,7 @@ const styles = StyleSheet.create({
     height: 4,
     overflow: 'hidden',
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.26)',
+    backgroundColor: media.controlStrong,
   },
   fill: { height: '100%' },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },

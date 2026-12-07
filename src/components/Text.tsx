@@ -1,7 +1,7 @@
 import { Text as RNText, type TextProps, type TextStyle } from 'react-native'
 
 import { useApp } from '../AppContext'
-import { fonts, type } from '../theme'
+import { fonts, type, media } from '../theme'
 
 type Variant =
   | 'display'
@@ -55,7 +55,7 @@ export function Text({
     tone === 'accent'
       ? theme.accent
       : tone === 'white'
-        ? theme.white
+        ? media.white
         : theme[tone as 'fg' | 'muted' | 'faint' | 'liked' | 'success' | 'danger']
   return <RNText {...rest} style={[VARIANTS[variant], { color: colour }, style]} />
 }

@@ -31,7 +31,7 @@ import { usePlayback, playbackUri } from '../playback'
 import { Text } from '../components/Text'
 import { formatDuration } from '../format'
 import { t } from '../i18n'
-import { radius, space, type Theme } from '../theme'
+import { media, radius, space, type Theme } from '../theme'
 import type { FeedItem } from '../types'
 
 /**
@@ -167,9 +167,9 @@ export function FlowScreen() {
             style={[styles.roundButton, { backgroundColor: theme.scrim }]}
           >
             {muted ? (
-              <VolumeX color={theme.white} size={17} />
+              <VolumeX color={media.white} size={17} />
             ) : (
-              <Volume2 color={theme.white} size={17} />
+              <Volume2 color={media.white} size={17} />
             )}
           </Pressable>
         </View>
@@ -222,7 +222,7 @@ function FlowCard({
   const poster = thumbnailUrl(connection, item.thumbnail_path)
 
   return (
-    <View style={{ height, backgroundColor: '#000' }}>
+    <View style={{ height, backgroundColor: media.void }}>
       {poster ? (
         <Image
           source={{ uri: poster, headers: authHeaders(connection) }}
@@ -231,7 +231,7 @@ function FlowCard({
           blurRadius={22}
         />
       ) : null}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.35)' }]} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: media.veilSoft }]} />
 
       {active ? (
         <ActiveFlow
@@ -438,7 +438,7 @@ function FlowVideo({
       />
 
       <LinearGradient
-        colors={['rgba(0,0,0,0.55)', 'transparent', 'rgba(0,0,0,0.82)']}
+        colors={[media.veilHeavy, 'transparent', media.veilStrong]}
         locations={[0, 0.35, 1]}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
@@ -446,7 +446,7 @@ function FlowVideo({
 
       {paused ? (
         <View style={styles.centerIcon} pointerEvents="none">
-          <Play color="#fffdf8" size={54} fill="rgba(0,0,0,0.35)" />
+          <Play color={media.white} size={54} fill={media.veilSoft} />
         </View>
       ) : null}
       {rate > 1 ? (
@@ -486,7 +486,7 @@ function FlowVideo({
             style={styles.action}
           >
             <Heart
-              color={liked ? theme.liked : theme.white}
+              color={liked ? theme.liked : media.white}
               size={27}
               fill={liked ? theme.liked : 'transparent'}
             />
@@ -501,7 +501,7 @@ function FlowVideo({
             style={styles.action}
           >
             <Bookmark
-              color={favorite ? theme.accent : theme.white}
+              color={favorite ? theme.accent : media.white}
               size={25}
               fill={favorite ? theme.accent : 'transparent'}
             />
@@ -564,7 +564,7 @@ function HeartBurst({ theme }: { theme: Theme }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000' },
+  root: { flex: 1, backgroundColor: media.void },
   topBar: {
     position: 'absolute',
     top: 0,
@@ -608,7 +608,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: 5,
     borderRadius: radius.pill,
-    backgroundColor: 'rgba(0,0,0,0.48)',
+    backgroundColor: media.veil,
   },
   rateText: { fontWeight: '700' },
   burst: { position: 'absolute', top: '38%', alignSelf: 'center' },
@@ -622,7 +622,7 @@ const styles = StyleSheet.create({
     gap: space.lg,
   },
   info: { flex: 1, gap: 4 },
-  title: { color: '#fffdf8' },
+  title: { color: media.white },
   rail: { alignItems: 'center', gap: space.lg },
   action: { alignItems: 'center', gap: 4 },
   seekRow: {
@@ -639,7 +639,7 @@ const styles = StyleSheet.create({
     height: 3,
     overflow: 'hidden',
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.3)',
+    backgroundColor: media.controlStrong,
   },
   seekFill: { height: '100%' },
   time: { fontVariant: ['tabular-nums'], minWidth: 38 },
