@@ -31,26 +31,38 @@ export function ConnectScreen() {
   const [baseUrl, setBaseUrl] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  // A headline in the reader's language, plus the raw failure for the case
+  // where it is the only clue: java.net.NoRouteToHostException means nothing
+  // to a person, but it is what we have when the phone is on the wrong network.
+  const [error, setError] = useState<{ headline: string; detail?: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
   const submit = async () => {
     setError(null)
     if (!baseUrl.trim() || !username.trim() || !password) {
-      setError(t('connect.fillAll'))
+      setError({ headline: t('connect.fillAll') })
       return
     }
     setBusy(true)
     try {
       await signIn(baseUrl, username, password)
     } catch (cause) {
-      setError(
-        cause instanceof ApiError
-          ? cause.message
-          : cause instanceof Error
-            ? cause.message
-            : t('connect.unreachable'),
-      )
+      if (cause instanceof ApiError) {
+        // The server said no for a reason it knows: a refused sign-in is the
+        // common one, and its own sentence is English.
+        setError({
+          headline:
+            cause.status === 401 || cause.status === 403
+              ? t('connect.rejected')
+              : t('connect.unreachable'),
+          detail: cause.message,
+        })
+      } else {
+        setError({
+          headline: t('connect.unreachable'),
+          detail: cause instanceof Error ? cause.message : String(cause),
+        })
+      }
     } finally {
       setBusy(false)
     }
@@ -127,8 +139,13 @@ export function ConnectScreen() {
           {error ? (
             <View style={[styles.error, { backgroundColor: theme.accentSoft }]}>
               <Text variant="caption" tone="danger">
-                {error}
+                {error.headline}
               </Text>
+              {error.detail ? (
+                <Text variant="caption" tone="danger">
+                  {error.detail}
+                </Text>
+              ) : null}
             </View>
           ) : null}
           <Button title={t('connect.connect')} onPress={() => void submit()} loading={busy} />
