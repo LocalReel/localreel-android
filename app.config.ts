@@ -16,14 +16,14 @@ import type { ExpoConfig } from 'expo/config'
 const config: ExpoConfig = {
   name: 'LocalReel',
   slug: 'localreel-android',
-  version: '0.1.1',
+  version: '0.1.2',
   orientation: 'portrait',
   scheme: 'localreel',
   userInterfaceStyle: 'dark',
   icon: './assets/icon.png',
   android: {
     package: 'com.localreel.android',
-    versionCode: 2,
+    versionCode: 3,
     predictiveBackGestureEnabled: false,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
