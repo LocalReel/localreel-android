@@ -8,7 +8,7 @@
     "android": "expo run:android",
     "prebuild": "expo prebuild --platform android",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/api.test.ts src/format.test.ts src/design.test.ts"
+    "test": "node --experimental-strip-types --test src/api.test.ts src/format.test.ts src/design.test.ts src/i18n.test.ts"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",

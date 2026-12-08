@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { Clapperboard, Home, Library, Settings } from 'lucide-react-native'
 
 import { AppProvider, useApp } from './src/AppContext'
+import { t } from './src/i18n.ts'
 import { ConnectScreen } from './src/screens/ConnectScreen'
 import { FlowScreen } from './src/screens/FlowScreen'
 import { HomeScreen } from './src/screens/HomeScreen'
@@ -121,10 +122,10 @@ function MainTabs() {
         },
       })}
     >
-      <Tab.Screen name="Home" component={HomeScreen} options={{ title: 'Home' }} />
-      <Tab.Screen name="Library" component={LibraryScreen} options={{ title: 'Library' }} />
-      <Tab.Screen name="Flow" component={FlowScreen} options={{ title: 'Flow' }} />
-      <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings' }} />
+      <Tab.Screen name="Home" component={HomeScreen} options={{ title: t('nav.home') }} />
+      <Tab.Screen name="Library" component={LibraryScreen} options={{ title: t('nav.library') }} />
+      <Tab.Screen name="Flow" component={FlowScreen} options={{ title: t('nav.flow') }} />
+      <Tab.Screen name="Settings" component={SettingsScreen} options={{ title: t('nav.settings') }} />
     </Tab.Navigator>
   )
 }

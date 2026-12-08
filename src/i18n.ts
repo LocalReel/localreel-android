@@ -35,6 +35,18 @@ const en = {
     'This app talks only to your LocalReel server. There is no cloud, no account with us and nothing to upload.',
   'connect.fillAll': 'Fill in the server address and your account.',
   'connect.unreachable': 'Could not reach the server.',
+  'nav.home': 'Home',
+  'nav.library': 'Library',
+  'nav.flow': 'Flow',
+  'nav.settings': 'Settings',
+  'error.addressRequired': 'Enter the address shown in LocalReel.',
+  'error.addressInvalid': 'Use an address like http://192.168.1.20:3001',
+  'error.timeout': 'The server did not answer in time.',
+  'error.serverUnreachable': 'The server is unreachable.',
+  'error.prepare': 'This file could not be prepared.',
+  'error.prepareTimeout': 'The server is taking too long to prepare this file.',
+  'error.prepareFailed': 'The server could not prepare this file.',
+  'common.untitled': 'Untitled',
 
   'home.readyOne': '1 thing ready from your own library.',
   'home.readyMany': '{count} things ready from your own library.',
@@ -185,6 +197,18 @@ const zh: Record<MessageKey, string> = {
   'connect.note': '这个应用只和你的 LocalReel 服务器通信。没有云端、没有我们的账号，也不会上传任何东西。',
   'connect.fillAll': '请填写服务器地址和账号。',
   'connect.unreachable': '无法连接到服务器。',
+  'nav.home': '首页',
+  'nav.library': '片库',
+  'nav.flow': '短视频',
+  'nav.settings': '设置',
+  'error.addressRequired': '请填写服务器地址。',
+  'error.addressInvalid': '请使用类似 http://192.168.1.20:3001 的地址',
+  'error.timeout': '服务器没有及时应答。',
+  'error.serverUnreachable': '无法连接到服务器。',
+  'error.prepare': '这个文件无法准备播放。',
+  'error.prepareTimeout': '服务器准备这个文件用了太久。',
+  'error.prepareFailed': '服务器无法准备这个文件。',
+  'common.untitled': '未命名',
 
   'home.readyOne': '你的片库里已有 1 个内容。',
   'home.readyMany': '你的片库里已有 {count} 个内容。',
@@ -303,7 +327,12 @@ const zh: Record<MessageKey, string> = {
   'accent.steel': '钢蓝',
 }
 
-const dictionaries: Record<Locale, Record<MessageKey, string>> = { en, zh }
+/**
+ * Exported for the parity test: both dictionaries must name the same keys with
+ * the same placeholders. The type system enforces the key set, but a `{}` with
+ * different names inside it, or an empty string, compiles happily and ships.
+ */
+export const dictionaries: Record<Locale, Record<MessageKey, string>> = { en, zh }
 
 let active: Locale = 'en'
 

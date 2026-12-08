@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { preparePlayback, type Connection } from './api'
+import { t } from './i18n.ts'
 import type { Playback } from './types'
 
 export type PlaybackStatus = 'loading' | 'ready' | 'failed'
@@ -50,14 +51,14 @@ export function usePlayback(
         setPlayback(next)
         if (next.mode === 'failed') {
           setStatus('failed')
-          setError(next.message ?? 'This file could not be prepared.')
+          setError(next.message ?? t('error.prepare'))
           return
         }
         if (next.mode === 'preparing') {
           polls += 1
           if (polls > MAX_POLLS) {
             setStatus('failed')
-            setError('The server is taking too long to prepare this file.')
+            setError(t('error.prepareTimeout'))
             return
           }
           timer = setTimeout(() => void resolve(), POLL_MS)
@@ -67,7 +68,7 @@ export function usePlayback(
       } catch (cause) {
         if (cancelled) return
         setStatus('failed')
-        setError(cause instanceof Error ? cause.message : 'The server could not prepare this file.')
+        setError(cause instanceof Error ? cause.message : t('error.prepareFailed'))
       }
     }
 

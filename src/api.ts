@@ -1,3 +1,4 @@
+import { t } from './i18n.ts'
 import type {
   AuthStatus,
   DeviceLoginResponse,
@@ -47,15 +48,15 @@ const REQUEST_TIMEOUT_MS = 20_000
 
 export function normalizeBaseUrl(raw: string): string {
   let value = raw.trim()
-  if (!value) throw new Error('Enter the address shown in LocalReel.')
+  if (!value) throw new Error(t('error.addressRequired'))
   if (!/^https?:\/\//i.test(value)) value = `http://${value}`
   let url: URL
   try {
     url = new URL(value)
   } catch {
-    throw new Error('Use an address like http://192.168.1.20:3001')
+    throw new Error(t('error.addressInvalid'))
   }
-  if (!url.hostname) throw new Error('Use an address like http://192.168.1.20:3001')
+  if (!url.hostname) throw new Error(t('error.addressInvalid'))
   return `${url.protocol}//${url.host}`
 }
 
@@ -99,12 +100,12 @@ async function request<T>(
   } catch (cause) {
     if (cause instanceof ApiError) throw cause
     if (cause instanceof Error && cause.name === 'AbortError') {
-      throw new ApiError(0, 'timeout', 'The server did not answer in time.')
+      throw new ApiError(0, 'timeout', t('error.timeout'))
     }
     throw new ApiError(
       0,
       'network',
-      cause instanceof Error ? cause.message : 'The server is unreachable.',
+      cause instanceof Error ? cause.message : t('error.serverUnreachable'),
     )
   } finally {
     clearTimeout(timer)
@@ -132,12 +133,12 @@ export async function deviceLogin(
   } catch (cause) {
     if (cause instanceof ApiError) throw cause
     if (cause instanceof Error && cause.name === 'AbortError') {
-      throw new ApiError(0, 'timeout', 'The server did not answer in time.')
+      throw new ApiError(0, 'timeout', t('error.timeout'))
     }
     throw new ApiError(
       0,
       'network',
-      cause instanceof Error ? cause.message : 'The server is unreachable.',
+      cause instanceof Error ? cause.message : t('error.serverUnreachable'),
     )
   } finally {
     clearTimeout(timer)
@@ -261,5 +262,5 @@ export function episodeLabel(media: Pick<Media, 'series_title' | 'episode' | 'ti
   if (media.series_title && media.episode != null) {
     return `${media.series_title} · Episode ${media.episode}`
   }
-  return media.title ?? media.series_title ?? 'Untitled'
+  return media.title ?? media.series_title ?? t('common.untitled')
 }
