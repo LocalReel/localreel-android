@@ -99,9 +99,19 @@ function MainTabs() {
   const { theme } = useApp()
   return (
     <Tab.Navigator
+      // React Navigation keeps the tab bar it built when the navigator first
+      // mounted; changing the theme repaints the screens but left the bar on the
+      // old palette. Remounting on a light/dark flip is the smallest change that
+      // makes that impossible — it costs a tab reset, which a theme switch is
+      // rare enough to afford.
+      key={theme.isDark ? 'tabs-dark' : 'tabs-light'}
+
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: theme.accent,
+        tabBarBackground: () => (
+          <View style={{ flex: 1, backgroundColor: theme.raised }} />
+        ),
         tabBarInactiveTintColor: theme.faint,
         tabBarStyle: {
           backgroundColor: theme.raised,
