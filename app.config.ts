@@ -16,14 +16,14 @@ import type { ExpoConfig } from 'expo/config'
 const config: ExpoConfig = {
   name: 'LocalReel',
   slug: 'localreel-android',
-  version: '0.1.3',
+  version: '0.1.4',
   orientation: 'portrait',
   scheme: 'localreel',
   userInterfaceStyle: 'dark',
   icon: './assets/icon.png',
   android: {
     package: 'com.localreel.android',
-    versionCode: 4,
+    versionCode: 5,
     predictiveBackGestureEnabled: false,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
@@ -34,7 +34,6 @@ const config: ExpoConfig = {
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
       'android.permission.RECORD_AUDIO',
-      'android.permission.CAMERA',
     ],
   },
   plugins: [
@@ -49,6 +48,14 @@ const config: ExpoConfig = {
     ],
     'expo-secure-store',
     'expo-video',
+    [
+      'expo-camera',
+      {
+        cameraPermission:
+          'LocalReel uses the camera only to read the pairing QR code shown in the console.',
+        recordAudioAndroid: false,
+      },
+    ],
     [
       'expo-splash-screen',
       {

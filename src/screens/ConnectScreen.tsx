@@ -9,14 +9,16 @@ import {
 } from 'react-native'
 import { StatusBar } from 'expo-status-bar'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Wifi } from 'lucide-react-native'
+import { ScanLine, Wifi } from 'lucide-react-native'
 
 import { ApiError } from '../api'
 import { useApp } from '../AppContext'
 import { Button } from '../components/Button'
+import { CodeScanner } from '../components/CodeScanner'
 import { Field } from '../components/Field'
 import { Text } from '../components/Text'
 import { t } from '../i18n'
+import type { PairingPayload } from '../pairing'
 import { radius, space } from '../theme'
 
 /**
@@ -42,6 +44,38 @@ export function ConnectScreen() {
   // to a person, but it is what we have when the phone is on the wrong network.
   const [error, setError] = useState<{ headline: string; detail?: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [scannerOpen, setScannerOpen] = useState(false)
+
+  // One place for every refusal, so a wrong password, a dead server and an
+  // expired code all read as the same kind of sentence.
+  const explain = (cause: unknown) => {
+    if (cause instanceof ApiError) {
+      setError({
+        headline:
+          cause.status === 401 || cause.status === 403
+            ? t('connect.rejected')
+            : t('connect.unreachable'),
+        detail: cause.message,
+      })
+    } else {
+      setError({
+        headline: t('connect.unreachable'),
+        detail: cause instanceof Error ? cause.message : String(cause),
+      })
+    }
+  }
+
+  const pair = async (server: string, code: string) => {
+    setError(null)
+    setBusy(true)
+    try {
+      await signInWithCode(server, code)
+    } catch (cause) {
+      explain(cause)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const submit = async () => {
     setError(null)
@@ -53,30 +87,29 @@ export function ConnectScreen() {
       setError({ headline: t(mode === 'code' ? 'connect.fillCode' : 'connect.fillAll') })
       return
     }
+    if (mode === 'code') {
+      await pair(baseUrl, code)
+      return
+    }
     setBusy(true)
     try {
-      if (mode === 'code') await signInWithCode(baseUrl, code)
-      else await signIn(baseUrl, username, password)
+      await signIn(baseUrl, username, password)
     } catch (cause) {
-      if (cause instanceof ApiError) {
-        // The server said no for a reason it knows: a refused sign-in is the
-        // common one, and its own sentence is English.
-        setError({
-          headline:
-            cause.status === 401 || cause.status === 403
-              ? t('connect.rejected')
-              : t('connect.unreachable'),
-          detail: cause.message,
-        })
-      } else {
-        setError({
-          headline: t('connect.unreachable'),
-          detail: cause instanceof Error ? cause.message : String(cause),
-        })
-      }
+      explain(cause)
     } finally {
       setBusy(false)
     }
+  }
+
+  // A scanned payload names the server and the code, so it is the whole form:
+  // filling the fields first and asking for a second tap would be a step for
+  // nobody. A code that is not ours never gets here; the sheet says so itself.
+  const scanned = (payload: PairingPayload) => {
+    setScannerOpen(false)
+    setMode('code')
+    setBaseUrl(payload.baseUrl)
+    setCode(payload.code)
+    void pair(payload.baseUrl, payload.code)
   }
 
   return (
@@ -151,17 +184,29 @@ export function ConnectScreen() {
             />
             </>
           ) : (
-            <Field
-              label={t('connect.code')}
-              value={code}
-              onChangeText={setCode}
-              placeholder="9V3M-LFJD"
-              autoCapitalize="characters"
-              autoCorrect={false}
-              returnKeyType="go"
-              hint={t('connect.codeHint')}
-              onSubmitEditing={() => void submit()}
-            />
+            <>
+              <Field
+                label={t('connect.code')}
+                value={code}
+                onChangeText={setCode}
+                placeholder="9V3M-LFJD"
+                autoCapitalize="characters"
+                autoCorrect={false}
+                returnKeyType="go"
+                hint={t('connect.codeHint')}
+                onSubmitEditing={() => void submit()}
+              />
+              <Pressable
+                onPress={() => setScannerOpen(true)}
+                accessibilityRole="button"
+                style={styles.scanRow}
+              >
+                <ScanLine color={theme.accent} size={16} />
+                <Text variant="caption" tone="accent">
+                  {t('connect.scan')}
+                </Text>
+              </Pressable>
+            </>
           )}
           {error ? (
             <View style={[styles.error, { backgroundColor: theme.accentSoft }]}>
@@ -201,6 +246,12 @@ export function ConnectScreen() {
           </Text>
         </View>
       </ScrollView>
+
+      <CodeScanner
+        visible={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onPairing={scanned}
+      />
     </KeyboardAvoidingView>
   )
 }
@@ -223,6 +274,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
   },
   error: { padding: space.md, borderRadius: radius.sm },
+  scanRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    alignSelf: 'flex-start',
+  },
   note: {
     flexDirection: 'row',
     alignItems: 'flex-start',
