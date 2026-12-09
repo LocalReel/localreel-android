@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Animated,
   FlatList,
@@ -42,6 +42,8 @@ import type { FeedItem } from '../types'
  * third for 2脳, drag the bottom bar to seek. The gestures follow TikLocal's
  * Flow; the visual language is LocalReel's.
  */
+const PAGE = 60
+
 export function FlowScreen() {
   const { connection, prefs, theme, updatePrefs } = useApp()
   const insets = useSafeAreaInsets()
@@ -51,6 +53,9 @@ export function FlowScreen() {
   const [active, setActive] = useState(0)
   const [height, setHeight] = useState(windowHeight)
   const [loading, setLoading] = useState(true)
+  // What the server says the library holds, so the counter can show it.
+  const [total, setTotal] = useState(0)
+  const paging = useRef(false)
   const [error, setError] = useState<string | null>(null)
   const [muted, setMuted] = useState(prefs.feedMuted)
   const [states, setStates] = useState<
@@ -69,8 +74,9 @@ export function FlowScreen() {
     if (!connection) return
     setLoading(true)
     try {
-      const page = await fetchFeed(connection, 60)
+      const page = await fetchFeed(connection, PAGE, 0)
       setItems(page.items)
+      setTotal(page.total)
       setError(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('flow.playError'))
@@ -78,6 +84,30 @@ export function FlowScreen() {
       setLoading(false)
     }
   }, [connection])
+
+  const loadMore = useCallback(async () => {
+    if (!connection || paging.current) return
+    if (items.length >= total) return
+    paging.current = true
+    try {
+      const page = await fetchFeed(connection, PAGE, items.length)
+      setItems(current => {
+        const seen = new Set(current.map(item => item.id))
+        return [...current, ...page.items.filter(item => !seen.has(item.id))]
+      })
+      setTotal(page.total)
+    } catch {
+      // A page that fails is not worth interrupting playback for; the next
+      // swipe tries again.
+    } finally {
+      paging.current = false
+    }
+  }, [connection, items.length, total])
+
+  // A few clips of runway, so the end of the list is never reached.
+  useEffect(() => {
+    if (items.length > 0 && active >= items.length - 3) void loadMore()
+  }, [active, items.length, loadMore])
 
   useEffect(() => {
     void load()
@@ -154,7 +184,7 @@ export function FlowScreen() {
         </View>
         <View style={styles.topRight}>
           <Text variant="caption" tone="white" style={styles.counter}>
-            {items.length > 0 ? `${active + 1} / ${items.length}` : '—'}
+            {items.length > 0 ? `${active + 1} / ${total || items.length}` : '—'}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -479,36 +509,28 @@ function FlowVideo({
           </Text>
         </View>
         <View style={styles.rail}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: liked }}
+          <RailAction
+            selected={liked}
             onPress={onLike}
-            style={styles.action}
+            label={t(liked ? 'flow.liked' : 'flow.like')}
           >
             <Heart
               color={liked ? theme.liked : media.white}
               size={27}
               fill={liked ? theme.liked : 'transparent'}
             />
-            <Text variant="caption" tone="white">
-              {liked ? t('flow.liked') : t('flow.like')}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: favorite }}
+          </RailAction>
+          <RailAction
+            selected={favorite}
             onPress={onFavorite}
-            style={styles.action}
+            label={t(favorite ? 'flow.saved' : 'flow.save')}
           >
             <Bookmark
               color={favorite ? theme.accent : media.white}
               size={25}
               fill={favorite ? theme.accent : 'transparent'}
             />
-            <Text variant="caption" tone="white">
-              {favorite ? t('flow.saved') : t('flow.save')}
-            </Text>
-          </Pressable>
+          </RailAction>
         </View>
       </View>
 
@@ -541,6 +563,51 @@ function FlowVideo({
         </Text>
       </View>
     </View>
+  )
+}
+
+/**
+ * One action in the rail on the right of a clip.
+ *
+ * No caption. The icon is the label, the fill says whether it is on, and the
+ * press gives back a spring — that is the whole vocabulary, which is what the
+ * short-video apps settled on. Text like "liked" used to sit under the heart,
+ * so the block changed size when it was tapped and the icon jumped.
+ */
+function RailAction({
+  selected,
+  onPress,
+  label,
+  children,
+}: {
+  selected: boolean
+  onPress: () => void
+  label: string
+  children: ReactNode
+}) {
+  const scale = useRef(new Animated.Value(1)).current
+
+  const press = () => {
+    scale.setValue(0.82)
+    Animated.spring(scale, {
+      toValue: 1,
+      friction: 3,
+      tension: 140,
+      useNativeDriver: true,
+    }).start()
+    onPress()
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={label}
+      onPress={press}
+      style={styles.action}
+    >
+      <Animated.View style={{ transform: [{ scale }] }}>{children}</Animated.View>
+    </Pressable>
   )
 }
 
@@ -624,7 +691,7 @@ const styles = StyleSheet.create({
   info: { flex: 1, gap: 4 },
   title: { color: media.white },
   rail: { alignItems: 'center', gap: space.lg },
-  action: { alignItems: 'center', gap: 4 },
+  action: { alignItems: 'center', justifyContent: 'center', width: 56, height: 56 },
   seekRow: {
     position: 'absolute',
     right: space.lg,

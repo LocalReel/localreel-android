@@ -190,8 +190,8 @@ export function fetchHealth(connection: Connection): Promise<Health> {
   return request<Health>(connection, '/api/v1/health')
 }
 
-export function fetchFeed(connection: Connection, limit = 60): Promise<FeedPage> {
-  return request<FeedPage>(connection, `/api/v1/feed?limit=${limit}`)
+export function fetchFeed(connection: Connection, limit = 60, offset = 0): Promise<FeedPage> {
+  return request<FeedPage>(connection, `/api/v1/feed?limit=${limit}&offset=${offset}`)
 }
 
 export interface MediaQuery {
