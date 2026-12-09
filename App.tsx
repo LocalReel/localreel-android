@@ -1,6 +1,7 @@
 import { NavigationContainer, DarkTheme, DefaultTheme } from '@react-navigation/native'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
+import { media } from './vendor/design/native/tokens.ts'
 import { StatusBar } from 'expo-status-bar'
 import { ActivityIndicator, View } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -95,19 +96,29 @@ function Root() {
   )
 }
 
+/**
+ * The stage palette has no muted white; 62% white reads as secondary against
+ * #050506 without vanishing into it.
+ */
+const ON_STAGE_MUTED = 'rgba(255, 255, 255, 0.62)'
+
 function MainTabs() {
   const { theme } = useApp()
   return (
     <Tab.Navigator
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        tabBarActiveTintColor: theme.accent,
-        tabBarInactiveTintColor: theme.faint,
-        tabBarStyle: {
-          backgroundColor: theme.raised,
-          borderTopColor: theme.line,
-          paddingTop: 4,
-        },
+      screenOptions={({ route }) => {
+        // The short-video tab is a full-bleed stage: its chrome stays light on
+        // dark whatever the app theme is, so this bar must not inherit it.
+        const onStage = route.name === 'Flow'
+        return {
+          headerShown: false,
+          tabBarActiveTintColor: onStage ? media.pure : theme.accent,
+          tabBarInactiveTintColor: onStage ? ON_STAGE_MUTED : theme.faint,
+          tabBarStyle: {
+            backgroundColor: onStage ? theme.stage : theme.raised,
+            borderTopColor: onStage ? theme.stage : theme.line,
+            paddingTop: 4,
+          },
         tabBarLabelStyle: {
           fontSize: type.micro,
           fontWeight: '700',
@@ -120,7 +131,7 @@ function MainTabs() {
           if (route.name === 'Flow') return <Clapperboard color={color} size={size - 1} />
           return <Settings color={color} size={size - 1} />
         },
-      })}
+      }}}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ title: t('nav.home') }} />
       <Tab.Screen name="Library" component={LibraryScreen} options={{ title: t('nav.library') }} />

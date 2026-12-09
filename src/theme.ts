@@ -44,6 +44,8 @@ export interface Theme {
   name: ThemeName
   bg: string
   raised: string
+  /** The backdrop behind full-bleed video. Darker than any theme. */
+  stage: string
   sunken: string
   fg: string
   muted: string
@@ -67,6 +69,7 @@ function theme(name: ThemeName): Theme {
     name,
     bg: source.bg,
     raised: source.bgRaised,
+    stage: media.stage,
     sunken: source.bgSunken,
     fg: source.fg,
     muted: source.fgMuted,
