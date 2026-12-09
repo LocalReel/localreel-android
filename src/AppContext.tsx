@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { Platform } from 'react-native'
 
-import { deviceLogin, normalizeBaseUrl, revokeThisDevice, type Connection } from './api'
+import { deviceLogin, normalizeBaseUrl, pairDevice, revokeThisDevice, type Connection } from './api'
 import {
   DEFAULT_PREFERENCES,
   loadPreferences,
@@ -28,6 +28,8 @@ interface AppValue {
   locale: Locale
   booting: boolean
   signIn: (baseUrl: string, username: string, password: string) => Promise<void>
+  /** Pair with a code from the console instead of a password. */
+  signInWithCode: (baseUrl: string, code: string) => Promise<void>
   signOut: () => Promise<void>
   updatePrefs: (patch: Partial<Preferences>) => void
 }
@@ -74,6 +76,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const signInWithCode = useCallback(async (baseUrl: string, code: string) => {
+    const normalized = normalizeBaseUrl(baseUrl)
+    const result = await pairDevice(normalized, code, deviceName())
+    const next: Connection = {
+      baseUrl: normalized,
+      token: result.token,
+      user: result.user,
+    }
+    await saveConnection(next)
+    setConnection(next)
+  }, [])
+
   const signOut = useCallback(async () => {
     if (connection) await revokeThisDevice(connection)
     await clearConnection()
@@ -101,8 +115,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   applyLocale(locale)
 
   const value = useMemo(
-    () => ({ connection, prefs, theme, locale, booting, signIn, signOut, updatePrefs }),
-    [booting, connection, locale, prefs, signIn, signOut, theme, updatePrefs],
+    () => ({
+      connection,
+      prefs,
+      theme,
+      locale,
+      booting,
+      signIn,
+      signInWithCode,
+      signOut,
+      updatePrefs,
+    }),
+    [booting, connection, locale, prefs, signIn, signInWithCode, signOut, theme, updatePrefs],
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

@@ -112,6 +112,39 @@ async function request<T>(
   }
 }
 
+/**
+ * Trade a pairing code for a device token.
+ *
+ * This is `deviceLogin` without the password: the code proves the caller can see
+ * the console, and stops being true two minutes later. The response is the same
+ * shape, so the app stores it exactly the way a password sign-in is stored.
+ */
+export async function pairDevice(
+  baseUrl: string,
+  code: string,
+  deviceName: string,
+): Promise<DeviceLoginResponse> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  try {
+    const response = await fetch(`${normalizeBaseUrl(baseUrl)}/api/v1/auth/pair`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ code: code.trim(), name: deviceName }),
+      signal: controller.signal,
+    })
+    if (!response.ok) throw await readError(response)
+    return (await response.json()) as DeviceLoginResponse
+  } catch (cause) {
+    if (cause instanceof ApiError) throw cause
+    if (cause instanceof Error && cause.name === 'AbortError') {
+      throw new ApiError(0, 'timeout', t('error.timeout'))
+    }
+    throw new ApiError(0, 'network', cause instanceof Error ? cause.message : String(cause))
+  } finally {
+    clearTimeout(timer)
+  }
+}
 /** Sign in and receive a long-lived device token. */
 export async function deviceLogin(
   baseUrl: string,
