@@ -41,6 +41,9 @@ const en = {
   'connect.useCode': 'Has a pairing code from the console?',
   'connect.usePassword': 'Sign in with a username and password instead',
   'connect.unreachable': 'Could not reach the server.',
+  'flow.retry': 'Tap to try again',
+  'flow.cannotReach':
+    'Could not reach {address}. The server may not be running, or its address has changed — the console shows the current one under Settings → Devices.',
   'connect.rejected': 'The server rejected that sign-in. Check the username and password.',
   'nav.home': 'Home',
   'nav.library': 'Library',
@@ -210,6 +213,9 @@ const zh: Record<MessageKey, string> = {
   'connect.useCode': '控制台给了配对码？用它登录',
   'connect.usePassword': '改用用户名和密码登录',
   'connect.unreachable': '无法连接到服务器。',
+  'flow.retry': '点击重试',
+  'flow.cannotReach':
+    '连不上 {address}。服务器可能没有运行，或者地址已经变了——控制台「设置 → 设备」页能看到当前地址。',
   'connect.rejected': '服务器拒绝了这次登录，请检查用户名和密码。',
   'nav.home': '首页',
   'nav.library': '片库',

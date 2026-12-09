@@ -317,14 +317,21 @@ function ActiveFlow({
   if (!uri) {
     return (
       <Pressable style={styles.loading} onPress={playback.retry}>
-        <Text variant="caption" tone="white">
-          {playback.error ?? t('flow.preparing')}
+        <Text variant="caption" tone="white" style={styles.retryText}>
+          {playback.error
+            ? t('flow.cannotReach', { address: connection.baseUrl })
+            : t('flow.preparing')}
         </Text>
         {playback.error ? (
-          <Text variant="caption" tone="accent" style={styles.retryText}>
-            Tap to try again
+          // Kept, small, for us: a person cannot act on it, but it is the only
+          // clue when the address is right and something else is wrong.
+          <Text variant="caption" tone="faint">
+            {playback.error}
           </Text>
         ) : null}
+        <Text variant="caption" tone="accent" style={styles.retryText}>
+          {t('flow.retry')}
+        </Text>
       </Pressable>
     )
   }
