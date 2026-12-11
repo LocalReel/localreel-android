@@ -532,6 +532,42 @@ function FlowVideo({
     setPosition(next)
   }
 
+  // On a landscape/tablet window there is no tall right edge to hang a rail on:
+  // bottom-aligning two 56pt actions with a three-line caption pushed the heart
+  // to the top of the screen. Wide windows put the same two actions in a row
+  // under the caption instead, where they stay beside what they act on.
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions()
+  const wide = windowWidth > windowHeight
+
+  const actions = (
+    <>
+      <RailAction
+        selected={liked}
+        onPress={() => onLike(item.id)}
+        label={t(liked ? 'flow.liked' : 'flow.like')}
+        chip={wide}
+      >
+        <Heart
+          color={liked ? theme.liked : media.white}
+          size={27}
+          fill={liked ? theme.liked : 'transparent'}
+        />
+      </RailAction>
+      <RailAction
+        selected={favorite}
+        onPress={() => onFavorite(item.id)}
+        label={t(favorite ? 'flow.saved' : 'flow.save')}
+        chip={wide}
+      >
+        <Bookmark
+          color={favorite ? theme.accent : media.white}
+          size={25}
+          fill={favorite ? theme.accent : 'transparent'}
+        />
+      </RailAction>
+    </>
+  )
+
   return (
     <View style={StyleSheet.absoluteFill}>
       <VideoView
@@ -591,31 +627,9 @@ function FlowVideo({
             {item.series_title && item.episode != null ? `${t('flow.episode')} ${item.episode} · ` : ''}
             {formatDuration(duration || item.duration)}
           </Text>
+          {wide ? <View style={styles.actionRow}>{actions}</View> : null}
         </View>
-        <View style={styles.rail}>
-          <RailAction
-            selected={liked}
-            onPress={() => onLike(item.id)}
-            label={t(liked ? 'flow.liked' : 'flow.like')}
-          >
-            <Heart
-              color={liked ? theme.liked : media.white}
-              size={27}
-              fill={liked ? theme.liked : 'transparent'}
-            />
-          </RailAction>
-          <RailAction
-            selected={favorite}
-            onPress={() => onFavorite(item.id)}
-            label={t(favorite ? 'flow.saved' : 'flow.save')}
-          >
-            <Bookmark
-              color={favorite ? theme.accent : media.white}
-              size={25}
-              fill={favorite ? theme.accent : 'transparent'}
-            />
-          </RailAction>
-        </View>
+        {wide ? null : <View style={styles.rail}>{actions}</View>}
       </View>
 
       <View style={styles.seekRow}>
@@ -662,11 +676,13 @@ function RailAction({
   selected,
   onPress,
   label,
+  chip = false,
   children,
 }: {
   selected: boolean
   onPress: () => void
   label: string
+  chip?: boolean
   children: ReactNode
 }) {
   const scale = useRef(new Animated.Value(1)).current
@@ -688,7 +704,7 @@ function RailAction({
       accessibilityState={{ selected }}
       accessibilityLabel={label}
       onPress={press}
-      style={styles.action}
+      style={[styles.action, chip ? styles.actionChip : null]}
     >
       <Animated.View style={{ transform: [{ scale }] }}>{children}</Animated.View>
     </Pressable>
@@ -775,7 +791,12 @@ const styles = StyleSheet.create({
   info: { flex: 1, gap: 4 },
   title: { color: media.white },
   rail: { alignItems: 'center', gap: space.lg },
+  /* The same two actions, laid out under the caption on a wide window. */
+  actionRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
   action: { alignItems: 'center', justifyContent: 'center', width: 56, height: 56 },
+  /* A wide window is short: the row uses 44pt chips so the caption stays clear
+     of the top bar. */
+  actionChip: { width: 44, height: 44, borderRadius: 22, backgroundColor: media.veil },
   seekRow: {
     position: 'absolute',
     right: space.lg,
