@@ -182,8 +182,8 @@ const en = {
   'settings.about': 'About',
   'settings.aboutBody':
     'The Flow and settings borrow their shape from TikLocal’s LumaFold; the library, server and identity are LocalReel’s.',
-  'settings.disconnect': 'Disconnect this phone',
-  'settings.disconnectPrompt': 'Disconnect this phone?',
+  'settings.disconnect': 'Disconnect',
+  'settings.disconnectPrompt': 'Disconnect?',
   'settings.disconnectBody':
     'The app will forget the server and its device token. The library stays where it is.',
 
@@ -380,8 +380,8 @@ const zh: Record<MessageKey, string> = {
   'settings.compatibleBody': '先向服务器请求 HLS。启动稍慢，但能在不喜欢直连 MP4 的手机浏览器和解码器上播放。',
   'settings.about': '关于',
   'settings.aboutBody': '短视频流与设置布局参考了 TikLocal 的 LumaFold；片库、服务器与品牌属于 LocalReel。',
-  'settings.disconnect': '断开这台手机',
-  'settings.disconnectPrompt': '断开这台手机？',
+  'settings.disconnect': '断开连接',
+  'settings.disconnectPrompt': '断开连接？',
   'settings.disconnectBody': '应用会忘记服务器和设备令牌。片库仍保留在原处。',
 
   'settings.group.preferences': '偏好',
