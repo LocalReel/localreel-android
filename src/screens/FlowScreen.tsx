@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Animated,
   FlatList,
@@ -8,7 +8,8 @@ import {
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
-  type ViewToken,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -27,7 +28,8 @@ import {
 
 import { authHeaders, fetchFeed, saveState, thumbnailUrl, type Connection } from '../api'
 import { useApp } from '../AppContext'
-import { usePlayback, playbackUri } from '../playback'
+import { pageIndexAt } from '../flow'
+import { prefetchPlayback, usePlayback, playbackUri } from '../playback'
 import { Text } from '../components/Text'
 import { formatDuration } from '../format'
 import { t } from '../i18n'
@@ -61,6 +63,15 @@ export function FlowScreen() {
   const [states, setStates] = useState<
     Record<number, { liked: boolean; favorite: boolean }>
   >({})
+
+  // Read by the stable callbacks below, so a re-render does not hand every card
+  // a new function and force it to paint again mid-swipe.
+  const itemsRef = useRef(items)
+  itemsRef.current = items
+  const statesRef = useRef(states)
+  statesRef.current = states
+  const heightRef = useRef(height)
+  heightRef.current = height
 
   useEffect(() => {
     if (!focused) return
@@ -113,30 +124,88 @@ export function FlowScreen() {
     void load()
   }, [load])
 
-  const stateOf = (item: FeedItem) => states[item.id] ?? { liked: item.liked, favorite: item.favorite }
+  const toggle = useCallback(
+    (id: number, key: 'liked' | 'favorite') => {
+      if (!connection) return
+      const item = itemsRef.current.find(entry => entry.id === id)
+      if (!item) return
+      const current = statesRef.current[id] ?? {
+        liked: item.liked,
+        favorite: item.favorite,
+      }
+      const next = { ...current, [key]: !current[key] }
+      setStates(all => ({ ...all, [id]: next }))
+      void saveState(connection, id, { [key]: next[key] }).catch(() => {
+        setStates(all => ({ ...all, [id]: current }))
+      })
+    },
+    [connection],
+  )
 
-  const toggle = (item: FeedItem, key: 'liked' | 'favorite') => {
-    if (!connection) return
-    const current = stateOf(item)
-    const next = { ...current, [key]: !current[key] }
-    setStates(all => ({ ...all, [item.id]: next }))
-    void saveState(connection, item.id, { [key]: next[key] }).catch(() => {
-      setStates(all => ({ ...all, [item.id]: current }))
-    })
-  }
+  // One function for every card's heart and one for every bookmark; the card
+  // passes its own id. New closures per card would defeat the memo and re-render
+  // the whole window whenever one thing is liked.
+  const like = useCallback((id: number) => toggle(id, 'liked'), [toggle])
+  const saveFavorite = useCallback((id: number) => toggle(id, 'favorite'), [toggle])
 
   const onLayout = (event: LayoutChangeEvent) => {
     const next = Math.round(event.nativeEvent.layout.height)
     if (next > 0 && next !== height) setHeight(next)
   }
 
-  const viewability = useRef({ itemVisiblePercentThreshold: 70 })
-  const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: ViewToken<FeedItem>[] }) => {
-      const index = viewableItems[0]?.index
-      if (typeof index === 'number') setActive(index)
+  // A card becomes the active one when the scroll has settled, never while a
+  // finger is still on the glass: mounting a player, asking the server how to
+  // play, and re-rendering the window all in the middle of the gesture is what
+  // made the feed feel sticky.
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const clearSettleTimer = useCallback(() => {
+    if (settleTimer.current) {
+      clearTimeout(settleTimer.current)
+      settleTimer.current = null
+    }
+  }, [])
+
+  const settleAt = useCallback((offsetY: number) => {
+    const next = pageIndexAt(offsetY, heightRef.current)
+    setActive(current => (current === next ? current : next))
+  }, [])
+
+  const onMomentumScrollEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      clearSettleTimer()
+      settleAt(event.nativeEvent.contentOffset.y)
     },
+    [clearSettleTimer, settleAt],
   )
+
+  // A release with no momentum (a slow drag that ends on the page) still has to
+  // become active; the pager snaps to the nearest page either way, so the offset
+  // at release already names the card.
+  const onScrollEndDrag = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      clearSettleTimer()
+      const offsetY = event.nativeEvent.contentOffset.y
+      settleTimer.current = setTimeout(() => {
+        settleTimer.current = null
+        settleAt(offsetY)
+      }, 260)
+    },
+    [clearSettleTimer, settleAt],
+  )
+
+  const onMomentumScrollBegin = useCallback(() => {
+    clearSettleTimer()
+  }, [clearSettleTimer])
+
+  useEffect(() => clearSettleTimer, [clearSettleTimer])
+
+  // The next clip's playback answer is fetched while the current one plays, so
+  // the card that becomes active has nothing to wait for.
+  useEffect(() => {
+    if (!connection) return
+    const next = items[active + 1]
+    if (next) prefetchPlayback(connection, next.id, prefs.compatible)
+  }, [active, connection, items, prefs.compatible])
 
   if (!connection) return null
 
@@ -154,10 +223,14 @@ export function FlowScreen() {
           length: height,
           offset: height * index,
         })}
-        initialNumToRender={2}
+        initialNumToRender={1}
+        maxToRenderPerBatch={2}
+        updateCellsBatchingPeriod={50}
+        removeClippedSubviews
         windowSize={3}
-        onViewableItemsChanged={onViewableItemsChanged.current}
-        viewabilityConfig={viewability.current}
+        onMomentumScrollBegin={onMomentumScrollBegin}
+        onMomentumScrollEnd={onMomentumScrollEnd}
+        onScrollEndDrag={onScrollEndDrag}
         renderItem={({ item, index }) => (
           <FlowCard
             connection={connection}
@@ -167,10 +240,10 @@ export function FlowScreen() {
             muted={muted}
             theme={theme}
             compatible={prefs.compatible}
-            liked={stateOf(item).liked}
-            favorite={stateOf(item).favorite}
-            onLike={() => toggle(item, 'liked')}
-            onFavorite={() => toggle(item, 'favorite')}
+            liked={states[item.id]?.liked ?? item.liked}
+            favorite={states[item.id]?.favorite ?? item.favorite}
+            onLike={like}
+            onFavorite={saveFavorite}
           />
         )}
       />
@@ -224,7 +297,7 @@ export function FlowScreen() {
   )
 }
 
-function FlowCard({
+const FlowCard = memo(function FlowCard({
   connection,
   item,
   active,
@@ -246,8 +319,8 @@ function FlowCard({
   compatible: boolean
   liked: boolean
   favorite: boolean
-  onLike: () => void
-  onFavorite: () => void
+  onLike: (id: number) => void
+  onFavorite: (id: number) => void
 }) {
   const poster = thumbnailUrl(connection, item.thumbnail_path)
 
@@ -259,6 +332,9 @@ function FlowCard({
           style={StyleSheet.absoluteFill}
           resizeMode="cover"
           blurRadius={22}
+          // Android fades a decoded bitmap in over 300 ms by default, which reads
+          // as the swipe stalling when a card's poster arrives late.
+          fadeDuration={0}
         />
       ) : null}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: media.veilSoft }]} />
@@ -281,7 +357,7 @@ function FlowCard({
       )}
     </View>
   )
-}
+})
 
 /**
  * Only the visible card asks the server how to play and mounts a player.
@@ -309,8 +385,8 @@ function ActiveFlow({
   compatible: boolean
   liked: boolean
   favorite: boolean
-  onLike: () => void
-  onFavorite: () => void
+  onLike: (id: number) => void
+  onFavorite: (id: number) => void
 }) {
   const playback = usePlayback(connection, item.id, compatible)
   const uri = playbackUri(connection, playback.playback)
@@ -365,6 +441,7 @@ function FlowPoster({
       source={{ uri: poster, headers: authHeaders(connection) }}
       style={[StyleSheet.absoluteFill, { opacity: 0.55 }]}
       resizeMode="contain"
+      fadeDuration={0}
     />
   )
 }
@@ -389,8 +466,8 @@ function FlowVideo({
   theme: Theme
   liked: boolean
   favorite: boolean
-  onLike: () => void
-  onFavorite: () => void
+  onLike: (id: number) => void
+  onFavorite: (id: number) => void
 }) {
   const [paused, setPaused] = useState(false)
   const [rate, setRate] = useState(1)
@@ -438,7 +515,7 @@ function FlowVideo({
     if (now - lastTap.current < 300) {
       lastTap.current = 0
       if (tapTimer.current) clearTimeout(tapTimer.current)
-      onLike()
+      onLike(item.id)
       setBurst(value => value + 1)
       return
     }
@@ -518,7 +595,7 @@ function FlowVideo({
         <View style={styles.rail}>
           <RailAction
             selected={liked}
-            onPress={onLike}
+            onPress={() => onLike(item.id)}
             label={t(liked ? 'flow.liked' : 'flow.like')}
           >
             <Heart
@@ -529,7 +606,7 @@ function FlowVideo({
           </RailAction>
           <RailAction
             selected={favorite}
-            onPress={onFavorite}
+            onPress={() => onFavorite(item.id)}
             label={t(favorite ? 'flow.saved' : 'flow.save')}
           >
             <Bookmark
