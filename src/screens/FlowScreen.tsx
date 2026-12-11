@@ -39,7 +39,7 @@ import type { FeedItem } from '../types'
  *
  * One card per slide; only the active slide and its immediate neighbours mount
  * a player. Swipe up/down, tap to pause, double-tap to like, hold the right
- * third for 2脳, drag the bottom bar to seek. The gestures follow TikLocal's
+ * third for 2×, drag the bottom bar to seek. The gestures follow TikLocal's
  * Flow; the visual language is LocalReel's.
  */
 const PAGE = 60
@@ -489,14 +489,14 @@ function FlowVideo({
       {rate > 1 ? (
         <View style={styles.rateBadge}>
           <Text variant="caption" tone="white" style={styles.rateText}>
-            {rate}脳 speed
+            {t('flow.rate', { rate })}
           </Text>
         </View>
       ) : null}
       {failed ? (
         <View style={styles.loading}>
           <Text variant="caption" tone="white">
-            This file cannot be played by the phone's video decoder.
+            {t('watch.decoderFailed')}
           </Text>
         </View>
       ) : null}
