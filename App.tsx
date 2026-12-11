@@ -14,6 +14,11 @@ import { FlowScreen } from './src/screens/FlowScreen'
 import { HomeScreen } from './src/screens/HomeScreen'
 import { LibraryScreen } from './src/screens/LibraryScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
+import { AboutSettings } from './src/screens/settings/AboutSettings'
+import { AdvancedSettings } from './src/screens/settings/AdvancedSettings'
+import { AppearanceSettings } from './src/screens/settings/AppearanceSettings'
+import { PlaybackSettings } from './src/screens/settings/PlaybackSettings'
+import { ServerSettings } from './src/screens/settings/ServerSettings'
 import { ShowScreen } from './src/screens/ShowScreen'
 import { WatchScreen } from './src/screens/WatchScreen'
 import type { RootStackParamList, TabParamList } from './src/navigation'
@@ -84,6 +89,31 @@ function Root() {
           }}
         >
           <Stack.Screen name="Main" component={MainTabs} />
+          <Stack.Screen
+            name="SettingsPlayback"
+            component={PlaybackSettings}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="SettingsAppearance"
+            component={AppearanceSettings}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="SettingsServer"
+            component={ServerSettings}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="SettingsAbout"
+            component={AboutSettings}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="SettingsAdvanced"
+            component={AdvancedSettings}
+            options={{ animation: 'slide_from_right' }}
+          />
           <Stack.Screen name="Show" component={ShowScreen} />
           <Stack.Screen
             name="Watch"
