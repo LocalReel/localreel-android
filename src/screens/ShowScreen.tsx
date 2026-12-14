@@ -9,7 +9,7 @@ import {
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { ChevronLeft, Play } from 'lucide-react-native'
 
-import { fetchSeriesDetail } from '../api'
+import { authHeaders, fetchSeriesDetail } from '../api'
 import { useApp } from '../AppContext'
 import { Button } from '../components/Button'
 import { EmptyState } from '../components/EmptyState'
@@ -160,7 +160,7 @@ function ShowHero({
     <View style={[styles.hero, { backgroundColor: theme.sunken }]}>
       {poster ? (
         <Image
-          source={{ uri: poster }}
+          source={{ uri: poster, headers: connection ? authHeaders(connection) : {} }}
           style={StyleSheet.absoluteFill}
           resizeMode="cover"
           blurRadius={10}

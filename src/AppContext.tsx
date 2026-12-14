@@ -18,6 +18,7 @@ import {
 } from './preferences'
 import { clearConnection, loadConnection, saveConnection } from './storage'
 import { applyLocale, resolveLocale, type Locale } from './i18n'
+import { clearPlaybackCache } from './playback'
 import { themeWithAccent, type Theme } from './theme'
 
 interface AppValue {
@@ -91,6 +92,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     if (connection) await revokeThisDevice(connection)
     await clearConnection()
+    // Answers asked of the old server must not be offered to the next one.
+    clearPlaybackCache()
     setConnection(null)
   }, [connection])
 

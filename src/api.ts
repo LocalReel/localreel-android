@@ -99,13 +99,20 @@ async function request<T>(
     return (await response.json()) as T
   } catch (cause) {
     if (cause instanceof ApiError) throw cause
-    if (cause instanceof Error && cause.name === 'AbortError') {
+    const message = cause instanceof Error ? cause.message : ''
+    // React Native's fetch reports an aborted request as a plain TypeError with
+    // "Fetch request has been canceled", not an AbortError, so the timeout has
+    // to be recognised by the message as well.
+    if (
+      (cause instanceof Error && cause.name === 'AbortError') ||
+      /cancel+ed|abort/i.test(message)
+    ) {
       throw new ApiError(0, 'timeout', t('error.timeout'))
     }
     throw new ApiError(
       0,
       'network',
-      cause instanceof Error ? cause.message : t('error.serverUnreachable'),
+      message || t('error.serverUnreachable'),
     )
   } finally {
     clearTimeout(timer)
@@ -190,24 +197,225 @@ export function fetchHealth(connection: Connection): Promise<Health> {
   return request<Health>(connection, '/api/v1/health')
 }
 
+/** One recorded viewing, as the history extension reads it. */
+export interface WatchEvent {
+  id: number
+  event_id: string
+  media_id: number
+  work_id: string | null
+  episode: number | null
+  position: number
+  duration: number
+  watched_at: number
+}
+
+export interface HistoryEntry extends WatchEvent {
+  title: string | null
+  filename: string
+  series_title: string | null
+  series_id: string | null
+  thumbnail_path: string | null
+  media_duration: number
+  missing: boolean
+  available: boolean
+}
+
+export interface HistoryPage {
+  items: HistoryEntry[]
+  next_cursor: string | null
+  more: boolean
+}
+
+export interface HistoryQuery {
+  from?: number
+  to?: number
+  q?: string
+  limit?: number
+  cursor?: string
+  direction?: 'asc' | 'desc'
+}
+
+export function fetchHistory(connection: Connection, query: HistoryQuery = {}): Promise<HistoryPage> {
+  const params = new URLSearchParams()
+  if (query.from !== undefined) params.set('from', String(query.from))
+  if (query.to !== undefined) params.set('to', String(query.to))
+  if (query.q) params.set('q', query.q)
+  if (query.limit) params.set('limit', String(query.limit))
+  if (query.cursor) params.set('cursor', query.cursor)
+  if (query.direction) params.set('direction', query.direction)
+  const suffix = params.toString()
+  return request<HistoryPage>(connection, `/api/v1/history?${suffix}`)
+}
+
+export async function fetchHistoryReplay(
+  connection: Connection,
+  from: number,
+  to: number,
+  q?: string,
+): Promise<{ items: HistoryEntry[] }> {
+  // The day replay endpoint on older servers ignores search terms. Freeze the
+  // filtered events in chronological order before starting playback instead.
+  if (q) {
+    const items: HistoryEntry[] = []
+    const cursors = new Set<string>()
+    let cursor: string | undefined
+    for (;;) {
+      const page = await fetchHistory(connection, { from, to, q, cursor, direction: 'asc', limit: 100 })
+      items.push(...page.items)
+      if (items.length > 10_000) throw new Error(t('history.replayFailed'))
+      if (!page.more) return { items }
+      if (!page.next_cursor || cursors.has(page.next_cursor) || !page.items.length) {
+        throw new Error(t('history.replayFailed'))
+      }
+      cursor = page.next_cursor
+      cursors.add(cursor)
+    }
+  }
+  return request<{ items: HistoryEntry[] }>(
+    connection,
+    `/api/v1/history/replay?from=${from}&to=${to}`,
+  )
+}
+
+export function recordHistoryEvent(
+  connection: Connection,
+  event: {
+    event_id: string
+    media_id: number
+    work_id?: string | null
+    episode?: number | null
+    position?: number
+    duration?: number
+    watched_at?: number
+  },
+): Promise<{ event: WatchEvent }> {
+  return request<{ event: WatchEvent }>(connection, '/api/v1/history/events', {
+    method: 'POST',
+    body: JSON.stringify(event),
+  })
+}
+
+export async function removeHistoryEvents(
+  connection: Connection,
+  eventIds: string[],
+): Promise<{ removed: number }> {
+  let removed = 0
+  for (let index = 0; index < eventIds.length; index += 200) {
+    const result = await request<{ removed: number }>(connection, '/api/v1/history/remove', {
+      method: 'POST',
+      body: JSON.stringify({ event_ids: eventIds.slice(index, index + 200) }),
+    })
+    removed += result.removed
+  }
+  return { removed }
+}
+
 export function fetchFeed(connection: Connection, limit = 60, offset = 0): Promise<FeedPage> {
   return request<FeedPage>(connection, `/api/v1/feed?limit=${limit}&offset=${offset}`)
 }
 
 export interface MediaQuery {
+  sort?: string
   q?: string
-  filter?: 'favorites' | 'continue'
+  filter?: 'favorites' | 'continue' | 'liked'
   limit?: number
   offset?: number
+  /** A folder path from /library/folders; absent means the whole library. */
+  folder?: string
 }
 
 export function fetchMedia(connection: Connection, query: MediaQuery = {}): Promise<MediaPage> {
   const params = new URLSearchParams()
   if (query.q) params.set('q', query.q)
+  if (query.sort) params.set('sort', query.sort)
   if (query.filter) params.set('filter', query.filter)
+  if (query.folder !== undefined) params.set('folder', query.folder)
   params.set('limit', String(query.limit ?? 40))
   if (query.offset) params.set('offset', String(query.offset))
   return request<MediaPage>(connection, `/api/v1/media?${params.toString()}`)
+}
+
+/** One work: a folder of episodes, or a standalone file. */
+export interface Work {
+  work_id: string
+  media_id: number
+  title: string | null
+  filename: string
+  series_title: string | null
+  series_id: string | null
+  episode: number | null
+  episode_count: number
+  thumbnail_path: string | null
+  duration: number
+  width: number | null
+  height: number | null
+  position: number
+  finished: boolean
+}
+
+export interface DiscoveryPage {
+  seed: number
+  offset: number
+  items: Work[]
+  next_cursor: number | null
+  exhausted: boolean
+}
+
+export function fetchDiscovery(
+  connection: Connection,
+  query: { grouped?: boolean; shuffle?: boolean; seed: number; offset?: number; limit?: number; folder?: string },
+): Promise<DiscoveryPage> {
+  const params = new URLSearchParams()
+  params.set('seed', String(query.seed))
+  if (query.grouped !== undefined) params.set('grouped', String(query.grouped))
+  if (query.shuffle !== undefined) params.set('shuffle', String(query.shuffle))
+  if (query.offset) params.set('offset', String(query.offset))
+  if (query.limit) params.set('limit', String(query.limit))
+  if (query.folder !== undefined) params.set('folder', query.folder)
+  return request<DiscoveryPage>(connection, `/api/v1/works/discovery?${params.toString()}`)
+}
+
+export function fetchContinuePage(
+  connection: Connection,
+  query: { grouped?: boolean; cursor?: string; limit: number; folder?: string },
+): Promise<{ items: Work[]; next_cursor: string | null; exhausted: boolean }> {
+  const params = new URLSearchParams({ limit: String(query.limit) })
+  if (query.grouped !== undefined) params.set('grouped', String(query.grouped))
+  if (query.cursor) params.set('cursor', query.cursor)
+  if (query.folder !== undefined) params.set('folder', query.folder)
+  return request(connection, `/api/v1/works/continue?${params.toString()}`)
+}
+
+export function fetchWorks(
+  connection: Connection,
+  folder?: string,
+): Promise<{ items: Work[]; total: number }> {
+  const suffix = folder !== undefined ? `?folder=${encodeURIComponent(folder)}` : ''
+  return request<{ items: Work[]; total: number }>(connection, `/api/v1/works${suffix}`)
+}
+
+export function fetchWorkEpisodes(
+  connection: Connection,
+  workId: string,
+): Promise<{ work_id: string; items: Media[]; count: number }> {
+  return request<{ work_id: string; items: Media[]; count: number }>(
+    connection,
+    `/api/v1/works/${encodeURIComponent(workId)}/episodes`,
+  )
+}
+export interface LibraryFolder {
+  path: string
+  count: number
+  duration: number
+}
+
+export interface LibraryFolders {
+  folders: LibraryFolder[]
+  total: { clips: number; duration: number }
+}
+
+export function fetchFolders(connection: Connection): Promise<LibraryFolders> {
+  return request<LibraryFolders>(connection, '/api/v1/library/folders')
 }
 
 export function fetchSeries(connection: Connection): Promise<SeriesList> {

@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { preparePlayback, type Connection } from './api'
+import { preparePlayback, type Connection } from './api.ts'
 import { t } from './i18n.ts'
-import type { Playback } from './types'
+import { connectionKey } from './session.ts'
+import type { Playback } from './types.ts'
 
 export type PlaybackStatus = 'loading' | 'ready' | 'failed'
 
 export interface PlaybackState {
   status: PlaybackStatus
   playback: Playback | null
+  /** Which media the answer in `playback` belongs to; null while loading. A
+   *  player must never be handed an answer for a different media than the one
+   *  its title and save target describe. */
+  forId: number | null
   error: string | null
   retry: () => void
 }
@@ -22,13 +27,31 @@ const MAX_POLLS = 80
 // answer is deliberately not kept: it is not an answer, it is a job.
 const resolved = new Map<string, Playback>()
 
-function cacheKey(mediaId: number, compatible: boolean): string {
-  return `${mediaId}:${compatible ? 'hls' : 'direct'}`
+/**
+ * The cache key includes the connection.
+ *
+ * `media_id` is a server-local row id: id 3 on one server is a different file
+ * from id 3 on another, and the same account on another server is another
+ * answer. Keying by media alone let a signed-in phone reuse an answer that was
+ * asked of the previous server, skipping that server's own preparation.
+ */
+function cacheKey(connection: Connection, mediaId: number, compatible: boolean): string {
+  return `${connectionKey(connection)}|${mediaId}|${compatible ? 'hls' : 'direct'}`
 }
 
 /** The answer already in hand for this file, if any. */
-export function peekPlayback(mediaId: number, compatible = false): Playback | null {
-  return resolved.get(cacheKey(mediaId, compatible)) ?? null
+export function peekPlayback(
+  connection: Connection | null,
+  mediaId: number,
+  compatible = false,
+): Playback | null {
+  if (!connection) return null
+  return resolved.get(cacheKey(connection, mediaId, compatible)) ?? null
+}
+
+/** Forget every cached answer; called when the app signs out. */
+export function clearPlaybackCache(): void {
+  resolved.clear()
 }
 
 /**
@@ -43,7 +66,7 @@ export function prefetchPlayback(
   compatible = false,
 ): void {
   if (!connection) return
-  const key = cacheKey(mediaId, compatible)
+  const key = cacheKey(connection, mediaId, compatible)
   if (resolved.has(key)) return
   void preparePlayback(connection, mediaId, {
     format: compatible ? 'hls' : undefined,
@@ -68,24 +91,38 @@ export function usePlayback(
 ): PlaybackState {
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState<PlaybackStatus>(() =>
-    peekPlayback(mediaId, compatible) ? 'ready' : 'loading',
+    peekPlayback(connection, mediaId, compatible) ? 'ready' : 'loading',
   )
   const [playback, setPlayback] = useState<Playback | null>(() =>
-    peekPlayback(mediaId, compatible),
+    peekPlayback(connection, mediaId, compatible),
+  )
+  const [forId, setForId] = useState<number | null>(() =>
+    peekPlayback(connection, mediaId, compatible) ? mediaId : null,
   )
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!connection) return
     // A prefetched answer is already on screen; asking again would only make
-    // the card flicker back through "preparing".
-    if (attempt === 0 && peekPlayback(mediaId, compatible)) return
+    // the card flicker back through "preparing". The state initializer only
+    // runs on mount, so when `mediaId` changes we must copy the cached answer
+    // into state ourselves; otherwise the old media's URL stays on the player
+    // while the title already shows the new episode.
+    const cached = attempt === 0 ? peekPlayback(connection, mediaId, compatible) : null
+    if (cached) {
+      setPlayback(cached)
+      setForId(mediaId)
+      setStatus('ready')
+      setError(null)
+      return
+    }
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let polls = 0
     setStatus('loading')
     setError(null)
     setPlayback(null)
+    setForId(null)
 
     const resolve = async () => {
       try {
@@ -94,6 +131,7 @@ export function usePlayback(
         })
         if (cancelled) return
         setPlayback(next)
+        setForId(mediaId)
         if (next.mode === 'failed') {
           setStatus('failed')
           setError(next.message ?? t('error.prepare'))
@@ -109,7 +147,7 @@ export function usePlayback(
           timer = setTimeout(() => void resolve(), POLL_MS)
           return
         }
-        if (next.url) resolved.set(cacheKey(mediaId, compatible), next)
+        if (next.url) resolved.set(cacheKey(connection, mediaId, compatible), next)
         setStatus('ready')
       } catch (cause) {
         if (cancelled) return
@@ -126,7 +164,7 @@ export function usePlayback(
   }, [attempt, compatible, connection, mediaId])
 
   const retry = useCallback(() => setAttempt(value => value + 1), [])
-  return { status, playback, error, retry }
+  return { status, playback, forId, error, retry }
 }
 
 /** Absolute media URL for the player, with the device token in its headers. */

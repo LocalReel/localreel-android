@@ -1,0 +1,377 @@
+[
+  {
+    "id": "lr.official.immersive",
+    "version": "1.0.0",
+    "document": {
+      "schema": "localreel.experience/v1",
+      "id": "lr.official.immersive",
+      "api": 1,
+      "startup": {
+        "page": "discover",
+        "mode": "page"
+      },
+      "tabs": [
+        {
+          "key": "discover",
+          "label": {
+            "en": "Discover",
+            "zh": "发现"
+          },
+          "icon": "clapperboard",
+          "page": "discover",
+          "order": 10
+        }
+      ],
+      "pages": {
+        "discover": {
+          "title": {
+            "en": "Discover",
+            "zh": "发现"
+          },
+          "node": {
+            "type": "immersiveStage",
+            "bind": "discovery.items"
+          }
+        }
+      },
+      "gestures": {
+        "vertical": "work",
+        "horizontal": "episode",
+        "doubleTap": "like",
+        "longPress": "rate2"
+      },
+      "player": {
+        "overlay": [
+          {
+            "type": "button",
+            "icon": "episodes",
+            "text": {
+              "en": "Episodes",
+              "zh": "选集"
+            },
+            "action": {
+              "type": "command",
+              "name": "episodes"
+            },
+            "when": {
+              "installed": "lr.official.episodes"
+            }
+          }
+        ]
+      }
+    },
+    "capabilities": [
+      "media.read",
+      "library.browse",
+      "playback.prepare",
+      "state.read",
+      "state.write",
+      "discovery.read"
+    ],
+    "grants": []
+  },
+  {
+    "id": "lr.official.discovery",
+    "version": "1.0.0",
+    "document": {
+      "schema": "localreel.experience/v1",
+      "id": "lr.official.discovery",
+      "api": 1,
+      "profile": [
+        {
+          "key": "shuffle",
+          "label": {
+            "en": "Shuffle the library",
+            "zh": "随机播放"
+          },
+          "icon": "sparkles",
+          "detail": {
+            "en": "One work at a time, in a new order",
+            "zh": "每次一个新的顺序"
+          },
+          "order": 40,
+          "action": {
+            "type": "play",
+            "target": "random"
+          }
+        }
+      ],
+      "data": {
+        "discovery": {
+          "strategy": "random",
+          "scope": "library",
+          "page_size": 12
+        },
+        "sort": [
+          {
+            "key": "recent",
+            "label": {
+              "en": "Recent",
+              "zh": "最近"
+            },
+            "field": "recent",
+            "direction": "desc"
+          },
+          {
+            "key": "title",
+            "label": {
+              "en": "Title",
+              "zh": "标题"
+            },
+            "field": "title",
+            "direction": "asc"
+          }
+        ]
+      }
+    },
+    "capabilities": [
+      "media.read",
+      "library.browse",
+      "discovery.read"
+    ],
+    "grants": []
+  },
+  {
+    "id": "lr.official.episodes",
+    "version": "1.0.0",
+    "document": {
+      "schema": "localreel.experience/v1",
+      "id": "lr.official.episodes",
+      "api": 1,
+      "endPolicy": {
+        "default": "nextEpisode",
+        "options": [
+          "nextEpisode",
+          "nextWork",
+          "loop",
+          "pause"
+        ]
+      },
+      "player": {
+        "overlay": [
+          {
+            "type": "button",
+            "icon": "episodes",
+            "text": {
+              "en": "Episodes",
+              "zh": "选集"
+            },
+            "action": {
+              "type": "command",
+              "name": "episodes"
+            }
+          },
+          {
+            "type": "button",
+            "icon": "next",
+            "text": {
+              "en": "Next",
+              "zh": "下一集"
+            },
+            "action": {
+              "type": "play",
+              "target": "next"
+            }
+          }
+        ]
+      },
+      "pages": {
+        "shows": {
+          "title": {
+            "en": "Episodes",
+            "zh": "选集"
+          },
+          "node": {
+            "type": "column",
+            "style": {
+              "gap": "md",
+              "padding": "lg"
+            },
+            "children": [
+              {
+                "type": "text",
+                "text": {
+                  "en": "Pick up where you left off",
+                  "zh": "接着上次看"
+                },
+                "style": {
+                  "size": "heading"
+                }
+              },
+              {
+                "type": "grid",
+                "bind": "works.items",
+                "style": {
+                  "columns": 3,
+                  "gap": "sm"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "capabilities": [
+      "media.read",
+      "library.browse",
+      "series.read",
+      "state.read",
+      "state.write"
+    ],
+    "grants": []
+  },
+  {
+    "id": "lr.official.history",
+    "version": "1.0.0",
+    "document": {
+      "schema": "localreel.experience/v1",
+      "id": "lr.official.history",
+      "api": 1,
+      "tabs": [],
+      "pages": {
+        "history": {
+          "title": {
+            "en": "Watch history",
+            "zh": "观看历史"
+          },
+          "node": {
+            "type": "historyList",
+            "bind": "history.items"
+          }
+        }
+      },
+      "profile": [
+        {
+          "key": "history",
+          "label": {
+            "en": "Watch history",
+            "zh": "观看历史"
+          },
+          "icon": "history",
+          "detail": {
+            "en": "Find what you watched",
+            "zh": "找回看过的内容"
+          },
+          "order": 10,
+          "action": {
+            "type": "navigate",
+            "page": "history"
+          },
+          "when": {
+            "installed": "lr.official.history"
+          }
+        }
+      ]
+    },
+    "capabilities": [
+      "media.read",
+      "history.read",
+      "history.write",
+      "account.read"
+    ],
+    "grants": [
+      "history.record"
+    ]
+  },
+  {
+    "id": "lr.official.likes",
+    "version": "1.0.0",
+    "document": {
+      "schema": "localreel.experience/v1",
+      "id": "lr.official.likes",
+      "api": 1,
+      "pages": {
+        "likes": {
+          "title": {
+            "en": "My likes",
+            "zh": "我的喜欢"
+          },
+          "node": {
+            "type": "column",
+            "children": [
+              {
+                "type": "grid",
+                "bind": "library.media",
+                "props": {
+                  "filter": "liked"
+                },
+                "style": {
+                  "columns": 3,
+                  "gap": "sm",
+                  "padding": "lg"
+                }
+              }
+            ]
+          }
+        },
+        "favorites": {
+          "title": {
+            "en": "My saved",
+            "zh": "我的收藏"
+          },
+          "node": {
+            "type": "column",
+            "children": [
+              {
+                "type": "grid",
+                "bind": "library.media",
+                "props": {
+                  "filter": "favorites"
+                },
+                "style": {
+                  "columns": 3,
+                  "gap": "sm",
+                  "padding": "lg"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "profile": [
+        {
+          "key": "favorites",
+          "label": {
+            "en": "My saved",
+            "zh": "我的收藏"
+          },
+          "icon": "bookmark",
+          "order": 20,
+          "action": {
+            "type": "navigate",
+            "page": "favorites"
+          },
+          "when": {
+            "installed": "lr.official.likes"
+          }
+        },
+        {
+          "key": "likes",
+          "label": {
+            "en": "My likes",
+            "zh": "我的喜欢"
+          },
+          "icon": "heart",
+          "order": 30,
+          "action": {
+            "type": "navigate",
+            "page": "likes"
+          },
+          "when": {
+            "installed": "lr.official.likes"
+          }
+        }
+      ]
+    },
+    "capabilities": [
+      "media.read",
+      "library.browse",
+      "state.read",
+      "state.write"
+    ],
+    "grants": [
+      "likes.write",
+      "favorites.write"
+    ]
+  }
+]

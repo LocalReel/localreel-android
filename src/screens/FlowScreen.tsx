@@ -211,7 +211,7 @@ export function FlowScreen() {
 
   return (
     <View style={styles.root} onLayout={onLayout}>
-      {focused ? <StatusBar style="light" /> : null}
+      {focused ? <StatusBar style={theme.isDark ? 'light' : 'dark'} /> : null}
       <FlatList
         data={items}
         keyExtractor={item => String(item.id)}
@@ -389,7 +389,7 @@ function ActiveFlow({
   onFavorite: (id: number) => void
 }) {
   const playback = usePlayback(connection, item.id, compatible)
-  const uri = playbackUri(connection, playback.playback)
+  const uri = playback.forId === item.id ? playbackUri(connection, playback.playback) : null
   if (!uri) {
     return (
       <Pressable style={styles.loading} onPress={playback.retry}>
@@ -816,4 +816,3 @@ const styles = StyleSheet.create({
   seekFill: { height: '100%' },
   time: { fontVariant: ['tabular-nums'], minWidth: 38 },
 })
-

@@ -1,10 +1,14 @@
 import { StyleSheet, View } from 'react-native'
 import { Server } from 'lucide-react-native'
+import { useNavigation } from '@react-navigation/native'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 
 import { useApp } from '../../AppContext'
+import { Button } from '../../components/Button'
 import { SettingsCard } from '../../components/ToggleRow'
 import { Text } from '../../components/Text'
 import { t } from '../../i18n'
+import type { RootStackParamList } from '../../navigation'
 import { radius, space } from '../../theme'
 import { SettingsPage } from './SettingsPage'
 import { InfoRow, RowDivider } from './parts'
@@ -18,6 +22,7 @@ import { InfoRow, RowDivider } from './parts'
  */
 export function ServerSettings() {
   const { connection, theme } = useApp()
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
 
   return (
     <SettingsPage
@@ -64,6 +69,14 @@ export function ServerSettings() {
         <Text variant="caption" tone="faint" style={styles.hint}>
           {t('settings.serverHint')}
         </Text>
+        {/* The hint used to point at "Advanced" without offering a way to get
+            there; the page is read-only by design, so it links out instead of
+            growing a destructive control of its own. */}
+        <Button
+          title={t('settings.advanced')}
+          variant="secondary"
+          onPress={() => navigation.navigate('SettingsAdvanced')}
+        />
       </View>
     </SettingsPage>
   )
