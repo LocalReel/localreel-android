@@ -76,8 +76,8 @@ export function rangeFor(filter: Filter): { from?: number; to?: number } {
  * top inset, because the host page around it already draws them.
  */
 export function HistoryScreen({ embedded = false }: { embedded?: boolean } = {}) {
-  const { account } = useExtensions()
-  const allowed = Object.values(account.installed).some(entry => entry.capabilities?.includes('history.read') && entry.grants?.includes('history.record'))
+  const { docs } = useExtensions()
+  const allowed = docs.some(entry => entry.capabilities?.includes('history.read') && entry.grants?.includes('history.record'))
   if (!allowed) return <HistoryUnavailable />
   return <HistoryBody embedded={embedded} />
 }

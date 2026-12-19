@@ -2,14 +2,15 @@ import { useState } from 'react'
 import { Alert, ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { LinearGradient } from 'expo-linear-gradient'
-import { Check, Download, Monitor, Trash2, TriangleAlert } from 'lucide-react-native'
+import { Check, Download, Monitor, ShieldCheck, ShieldOff, Trash2, TriangleAlert } from 'lucide-react-native'
 
 import { useApp } from '../AppContext'
 import { Text } from '../components/Text'
 import { useExtensions } from '../extensions/context'
 import type { CatalogEntry } from '../extensions/api'
+import { safeBootExplanation } from '../extensions/safeBoot'
 import { localized } from '../extensions/schema'
-import { verdictFor } from '../extensions/state'
+import { installedForEntry, verdictFor } from '../extensions/state'
 import { t } from '../i18n'
 import { media, radius, space, type } from '../theme'
 
@@ -21,17 +22,46 @@ import { media, radius, space, type } from '../theme'
  */
 export function ExtensionCenterScreen() {
   const { connection, theme, prefs } = useApp()
-  const { catalog, account, install, ignore, remove, setMain, stage, error, loading, supported, refresh, updates } =
-    useExtensions()
+  const {
+    catalog,
+    account,
+    install,
+    ignore,
+    remove,
+    revokeGrants,
+    setMain,
+    stage,
+    error,
+    loading,
+    supported,
+    refresh,
+    updates,
+    safeBoot,
+    safeBootReason,
+    setSafeBoot,
+  } = useExtensions()
   const insets = useSafeAreaInsets()
   const [expanded, setExpanded] = useState<string | null>(null)
 
   if (!connection) return null
 
+  const zh = prefs.language === 'zh'
   const serverName = connection.serverName ?? hostOf(connection.baseUrl)
   const entries = catalog?.entries ?? []
+  const confirmSafeBoot = () => {
+    Alert.alert(
+      zh ? '开启安全启动？' : 'Turn on safe boot?',
+      zh
+        ? '可选体验会暂停，应用显示默认界面。已安装的扩展、权限、缓存和数据都会保留，关闭安全启动即可恢复。'
+        : 'Optional experiences are paused and the default interface is shown. Installed packages, permissions, cached documents and data are kept, and turning safe boot off restores them.',
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: zh ? '开启' : 'Turn on', onPress: () => void setSafeBoot(true) },
+      ],
+      { cancelable: true },
+    )
+  }
   const confirm = (entry: CatalogEntry) => {
-    const zh = prefs.language === 'zh'
     const members = (entry.members ?? []).map(member => entries.find(item => item.id === member.id && item.version === member.version))
     if (members.some(member => !member)) {
       Alert.alert(zh ? '套装中的扩展暂不可用' : 'A required package is unavailable')
@@ -48,14 +78,14 @@ export function ExtensionCenterScreen() {
       zh ? '可能改变导航和播放操作。其他设备不受影响。' : 'Navigation and playback controls may change on this device only.',
     ].filter(Boolean).join('\n'), [
       { text: zh ? '取消' : 'Cancel', style: 'cancel' },
-      { text: zh ? '同意并安装' : 'Allow and install', onPress: () => void install(entry) },
+      { text: zh ? '同意并安装' : 'Allow and install', onPress: () => void install(entry, { confirmedPermissions: true }) },
     ], { cancelable: true })
   }
   const bundle = entries.find(entry => entry.kind === 'bundle')
   const individual = entries.filter(entry => entry.kind !== 'bundle')
   const installedCount = Object.keys(account.installed).length
   // Withdrawn contributions are inactive. Keep a way to remove local records.
-  const offered = new Set(entries.map(entry => entry.id))
+  const offered = new Set(entries.filter(entry => installedForEntry(account, entry)).map(entry => entry.id))
   const orphans = Object.keys(account.installed).filter(id => !offered.has(id))
 
   return (
@@ -76,6 +106,53 @@ export function ExtensionCenterScreen() {
         <Monitor color={theme.fg} size={22} />
       </View>
 
+      {supported && safeBoot ? (
+        <View style={[styles.notice, { backgroundColor: theme.raised, borderColor: theme.line }]}>
+          <View style={styles.safeBootHead}>
+            <ShieldCheck color={theme.accent} size={18} />
+            <Text variant="title" style={{ flex: 1 }}>
+              {zh ? '安全启动已开启' : 'Safe boot is on'}
+            </Text>
+          </View>
+          <Text variant="small" tone="muted">
+            {zh
+              ? '可选体验已暂停，应用使用默认界面；已安装的扩展、权限、缓存和数据仍然保留。扩展中心与恢复入口始终可用。'
+              : 'Optional experiences are paused and the default interface is in use. Installed packages, permissions, cached documents and data are kept. The extension centre and recovery entry stay available.'}
+          </Text>
+          <Text variant="caption" tone="muted">
+            {safeBootExplanation(safeBootReason, zh)}
+          </Text>
+          {account.safeBoot ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void setSafeBoot(false)}
+              style={[styles.button, { borderColor: theme.line, alignSelf: 'flex-start' }]}
+            >
+              <ShieldOff color={theme.accent} size={15} />
+              <Text variant="caption" tone="accent">
+                {zh ? '退出安全启动' : 'Exit safe boot'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
+      {supported && !safeBoot ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={zh ? '安全启动' : 'Safe boot'}
+          onPress={confirmSafeBoot}
+          style={[styles.safeBootLink, { borderColor: theme.line }]}
+        >
+          <ShieldOff color={theme.muted} size={15} />
+          <Text variant="caption" tone="faint">
+            {zh
+              ? '体验异常？开启安全启动（保留扩展、权限与数据）'
+              : 'Something broken? Turn on safe boot (keeps packages, permissions and data)'}
+          </Text>
+        </Pressable>
+      ) : null}
+
       {!supported ? (
         <View style={[styles.notice, { backgroundColor: theme.raised, borderColor: theme.line }]}>
           <Text variant="title">{t('extensions.unsupportedTitle')}</Text>
@@ -89,7 +166,7 @@ export function ExtensionCenterScreen() {
         <BundleCard
           entry={bundle}
           serverName={serverName}
-          installed={Boolean(account.installed[bundle.id])}
+          installed={Boolean(installedForEntry(account, bundle))}
           busy={stage[bundle.id] === 'downloading' || stage[bundle.id] === 'verifying'}
           onInstall={() => confirm(bundle)}
           locale={prefs.language}
@@ -119,22 +196,27 @@ export function ExtensionCenterScreen() {
           ) : null}
 
           {entries.map(entry => {
-            const installed = account.installed[entry.id]
+            const installed = installedForEntry(account, entry)
+            const rowKey = `${entry.id}@${entry.version}:${entry.digest}`
             const verdict = verdictFor(account, entry)
+            const update = updates[entry.id] === entry
+            const actionLabel = verdict.action === 'rollback'
+              ? (zh ? '安装旧版' : 'Install older version')
+              : update ? t('extensions.update') : t('extensions.install')
             const busy =
               stage[entry.id] === 'downloading' ||
               stage[entry.id] === 'verifying' ||
               stage[entry.id] === 'staging'
-            const open = expanded === entry.id
+            const open = expanded === rowKey
             return (
               <View
-                key={`${entry.id}@${entry.version}`}
+                key={rowKey}
                 style={[styles.row, { backgroundColor: theme.raised, borderColor: theme.line }]}
               >
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={localized(entry.name, prefs.language) ?? entry.id}
-                  onPress={() => setExpanded(open ? null : entry.id)}
+                  onPress={() => setExpanded(open ? null : rowKey)}
                   style={styles.rowHead}
                 >
                   <View style={[styles.rowIcon, { backgroundColor: theme.sunken }]}>
@@ -148,13 +230,14 @@ export function ExtensionCenterScreen() {
                       {localized(entry.description ?? undefined, prefs.language) ??
                         entry.id}
                     </Text>
-                    {updates[entry.id] ? (
+                    <Text variant="caption" tone="muted">{entry.version}</Text>
+                    {update ? (
                       <Text variant="caption" tone="accent">
                         {t('extensions.updateAvailable')}
                       </Text>
                     ) : null}
                   </View>
-                  {installed && verdict.action === 'none' && installed.capabilities?.length ? (
+                  {installed && verdict.reason === 'installed' && entry.permissions.every(permission => installed.grants?.includes(permission)) ? (
                     <View style={styles.installedTag}>
                       <Check color={theme.success} size={14} />
                       <Text variant="caption" style={{ color: theme.success }}>
@@ -166,7 +249,7 @@ export function ExtensionCenterScreen() {
                   ) : (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={t('extensions.install')}
+                      accessibilityLabel={actionLabel}
                       disabled={busy}
                       onPress={() => confirm(entry)}
                       style={[
@@ -188,7 +271,7 @@ export function ExtensionCenterScreen() {
                             fontWeight: '700',
                           }}
                         >
-                          {verdict.action === 'update' ? t('extensions.update') : t('extensions.install')}
+                          {actionLabel}
                         </Text>
                       )}
                     </Pressable>
@@ -200,7 +283,25 @@ export function ExtensionCenterScreen() {
                     <Detail label={prefs.language === 'zh' ? '版本与来源' : 'Version and source'}
                       values={[`${entry.version} · ${entry.publisher ?? entry.id}`]} theme={theme} />
                     <Detail label={t('extensions.permissions')} values={entry.permissions} theme={theme} />
+                    <Detail
+                      label={prefs.language === 'zh' ? '已授予权限' : 'Granted permissions'}
+                      values={installed?.grants ?? []}
+                      theme={theme}
+                    />
                     <Detail label={t('extensions.capabilities')} values={entry.capabilities} theme={theme} />
+                    {installed?.grants?.length ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={prefs.language === 'zh' ? '撤销已授予权限' : 'Revoke granted permissions'}
+                        onPress={() => void revokeGrants(entry.id)}
+                        style={[styles.button, { borderColor: theme.line, alignSelf: 'flex-start' }]}
+                      >
+                        <ShieldOff color={theme.danger} size={15} />
+                        <Text variant="caption" style={{ color: theme.danger }}>
+                          {prefs.language === 'zh' ? '\u64a4\u9500\u5df2\u6388\u4e88\u6743\u9650' : 'Revoke granted permissions'}
+                        </Text>
+                      </Pressable>
+                    ) : null}
                     {entry.requires.length > 0 ? (
                       <Detail
                         label={t('extensions.requires')}
@@ -210,7 +311,11 @@ export function ExtensionCenterScreen() {
                     ) : null}
                     {entry.incompatible ? (
                       <Text variant="caption" tone="danger">
-                        {t('extensions.incompatible')}
+                        {entry.format === 'localreel.package'
+                          ? zh
+                            ? `此体验包暂不可用：${entry.incompatible}`
+                            : `Not available on this device: ${entry.incompatible}`
+                          : t('extensions.incompatible')}
                       </Text>
                     ) : null}
                     {installed?.document.navigation?.tabs?.length && !entry.incompatible ? (
@@ -410,6 +515,16 @@ const styles = StyleSheet.create({
   titleRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   title: { flex: 1 },
   notice: { gap: space.sm, padding: space.lg, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.lg },
+  safeBootHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  safeBootLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 40,
+    paddingHorizontal: space.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.md,
+  },
   section: { gap: space.sm },
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   bundle: { overflow: 'hidden', borderRadius: radius.lg, minHeight: 190 },

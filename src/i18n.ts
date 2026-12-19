@@ -244,6 +244,8 @@ const en = {
   'watch.next': 'Next episode',
   'watch.fullscreen': 'Fullscreen',
   'watch.tryCompatible': 'Try compatible mode',
+  'player.authorizeOriginal': 'Allow trying the original',
+  'player.authorizeOriginalHint': 'This file may not play correctly on this phone. Only continue if you want to allow that attempt.',
   'watch.rate': 'Playback speed',
   'watch.volume': 'Volume',
 
@@ -543,6 +545,8 @@ const zh: Record<MessageKey, string> = {
   'watch.next': '下一集',
   'watch.fullscreen': '全屏',
   'watch.tryCompatible': '试试兼容模式',
+  'player.authorizeOriginal': '允许尝试播放原片',
+  'player.authorizeOriginalHint': '此文件可能无法在当前手机正常播放；只有你希望允许这次尝试时，才继续重试原片。',
   'watch.rate': '播放倍速',
   'watch.volume': '音量',
 

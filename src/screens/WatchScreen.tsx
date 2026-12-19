@@ -277,8 +277,21 @@ export function WatchScreen({ route, navigation }: Props) {
                 {loadError}
               </Text>
             ) : null}
+            {playback.needsAuthorization ? (
+              <Text variant="small" tone="muted" style={styles.centerText}>
+                {t('player.authorizeOriginalHint')}
+              </Text>
+            ) : null}
             {playback.status === 'failed' ? (
               <View style={styles.statusActions}>
+                {playback.needsAuthorization ? (
+                  <Button
+                    title={t('player.authorizeOriginal')}
+                    variant="secondary"
+                    full={false}
+                    onPress={playback.authorizeOriginal}
+                  />
+                ) : null}
                 <Button title={t('common.retry')} variant="secondary" full={false} onPress={playback.retry} />
                 {!compatible ? (
                   <Button

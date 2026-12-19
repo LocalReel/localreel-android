@@ -24,6 +24,7 @@ export type RootStackParamList = {
   SettingsServer: undefined
   SettingsAbout: undefined
   SettingsAdvanced: undefined
+  SettingsWorkspace: undefined
 }
 
 /**

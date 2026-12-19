@@ -3,6 +3,7 @@ import { AppState } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { ApiError, recordHistoryEvent, type Connection } from '../api'
 import { accountKey, type AccountState } from './state'
+import { historyOwnerKey, historyRecordOwner, type HostViewOptions } from './safeBoot'
 
 type Event = Parameters<typeof recordHistoryEvent>[1]
 type Target = { key: string; connection: Connection; grant: string }
@@ -75,10 +76,15 @@ export async function enqueueHistory(connection: Connection, event: Event) {
   void drain()
 }
 
-export function useHistoryDelivery(connection: Connection | null, serverId: string | null, account: AccountState) {
-  const owner = Object.values(account.installed).find(record =>
-    record.capabilities?.includes('history.write') && record.grants?.includes('history.record'))
-  const grant = owner ? `${owner.id}:${owner.installedAt}:${owner.digest}` : null
+export function useHistoryDelivery(
+  connection: Connection | null,
+  serverId: string | null,
+  account: AccountState,
+  options: HostViewOptions = {},
+) {
+  // The same gate the host uses for navigation and history reads: capability
+  // and grant on one installed package, and nothing while safe boot is active.
+  const grant = historyOwnerKey(historyRecordOwner(account, options))
   useEffect(() => {
     if (!connection || !serverId) return
     const key = `localreel.pending.history.${accountKey(serverId, connection.user.id)}`

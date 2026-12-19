@@ -211,6 +211,19 @@ export function buildNavigation(
 /** The pure client's tab bar, used when no experience owns navigation. */
 export const PURE_TABS = ['library', 'extensions', 'profile'] as const
 
+/**
+ * The host's own tab bar, in order.
+ *
+ * Used when no package owns the bar and always while safe boot is active: the
+ * library, the extension centre (recovery) and "Me" (settings/account) are host
+ * property and cannot be taken away by a package.
+ */
+export const HOST_TABS: NavTab[] = [
+  { key: 'library', label: { en: 'Library', zh: '媒体库' }, icon: 'library', page: 'library', owner: 'host', order: 10 },
+  { key: 'extensions', label: { en: 'Extensions', zh: '扩展' }, icon: 'puzzle', page: 'extensions', owner: 'host', order: 20 },
+  { key: 'profile', label: { en: 'Me', zh: '我的' }, icon: 'user', page: 'profile', owner: 'host', order: 30 },
+]
+
 export function hasMainExperience(docs: InstalledDoc[], mainId: string | null): boolean {
   if (!mainId) return false
   return docs.some(doc => doc.id === mainId && (doc.document.navigation?.tabs?.length ?? 0) > 0)
@@ -233,6 +246,28 @@ export const HOST_PROFILE_TAB: NavTab = {
   page: 'profile',
   owner: 'host',
   order: 910,
+}
+
+/**
+ * The extension centre stays reachable even when a server-installed experience
+ * owns the tab bar. It is an additional host tab, never a package page; its key
+ * is chosen so it cannot collide with a package tab key.
+ */
+export const HOST_EXTENSIONS_TAB: NavTab = {
+  key: 'host-extensions',
+  label: { en: 'Extensions', zh: '扩展' },
+  icon: 'puzzle',
+  page: 'extensions',
+  owner: 'host',
+  order: 920,
+}
+
+export function ensureCenterTab(tabs: NavTab[], hasCenter: boolean): NavTab[] {
+  if (!hasCenter || tabs.some(tab => tab.page === 'extensions')) return tabs
+  let key = HOST_EXTENSIONS_TAB.key
+  let suffix = 2
+  while (tabs.some(tab => tab.key === key)) key = `${HOST_EXTENSIONS_TAB.key}-${suffix++}`
+  return [...tabs, { ...HOST_EXTENSIONS_TAB, key }]
 }
 
 /**

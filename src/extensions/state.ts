@@ -21,6 +21,20 @@ export interface InstallRecord {
   grants?: string[]
   /** The version this install replaced, so a failed update can go back. */
   previous?: { version: string; digest: string }
+  /**
+   * Unified `.lrplug` installs only: package format, the selected declarative
+   * component (its document carries the component id, not the package id) and
+   * the publisher the catalogue named. Legacy records leave these unset.
+   */
+  format?: string
+  component?: string
+  publisher?: string | null
+  /** Capability names the unified component provides to other packages. */
+  provides?: string[]
+  /** Legacy package dependencies, kept so a missing dependency can be detected offline. */
+  requires?: Array<{ id: string; range: string }>
+  /** Legacy package conflicts, kept for the same reason. */
+  conflicts?: string[]
   document: ExperienceDocument
 }
 
@@ -37,6 +51,12 @@ export interface AccountState {
   endPolicy: string | null
   /** The revision this device has seen, for catching up after being offline. */
   revision: number
+  /**
+   * Host-level safe boot: skip optional experiences and draw the default
+   * interface, while keeping every install, grant and cached document. It is
+   * independent of "restore pure", which removes installs.
+   */
+  safeBoot: boolean
 }
 
 export interface ExtensionState {
@@ -56,6 +76,7 @@ export function emptyAccount(): AccountState {
     startup: null,
     endPolicy: null,
     revision: 0,
+    safeBoot: false,
   }
 }
 
@@ -87,7 +108,7 @@ function normalizeRecord(value: unknown): InstallRecord | null {
     typeof value.previous.digest === 'string'
       ? { version: value.previous.version, digest: value.previous.digest }
       : undefined
-  return {
+  const record: InstallRecord = {
     id: value.id,
     version: value.version,
     digest: value.digest,
@@ -97,6 +118,26 @@ function normalizeRecord(value: unknown): InstallRecord | null {
     previous,
     document: document as unknown as ExperienceDocument,
   }
+  // New optional fields are only attached when present, so old records keep
+  // exactly the shape they had before unified packages existed.
+  if (typeof value.format === 'string' && value.format) record.format = value.format
+  if (typeof value.component === 'string' && value.component) record.component = value.component
+  if (typeof value.publisher === 'string') record.publisher = value.publisher
+  else if (value.publisher === null) record.publisher = null
+  if (Array.isArray(value.provides)) {
+    record.provides = value.provides.filter((item): item is string => typeof item === 'string')
+  }
+  if (Array.isArray(value.requires)) {
+    record.requires = value.requires.flatMap(item => {
+      if (!isRecord(item)) return []
+      if (typeof item.id !== 'string' || typeof item.range !== 'string') return []
+      return [{ id: item.id, range: item.range }]
+    })
+  }
+  if (Array.isArray(value.conflicts)) {
+    record.conflicts = value.conflicts.filter((item): item is string => typeof item === 'string')
+  }
+  return record
 }
 
 export function normalizeAccount(value: unknown): AccountState {
@@ -124,6 +165,7 @@ export function normalizeAccount(value: unknown): AccountState {
     startup: typeof source.startup === 'string' ? source.startup : null,
     endPolicy: typeof source.endPolicy === 'string' ? source.endPolicy : null,
     revision: typeof source.revision === 'number' && source.revision >= 0 ? source.revision : 0,
+    safeBoot: source.safeBoot === true,
   }
 }
 
@@ -151,6 +193,32 @@ export function normalizeState(value: unknown, fallbackDeviceId: string): Extens
 
 export function accountOf(state: ExtensionState, key: string): AccountState {
   return state.accounts[key] ?? emptyAccount()
+}
+
+type ReleaseIdentity = { id: string; version: string; digest: string }
+
+/** Check the raw catalog, including first installs without a local record.
+ * A server restore may reuse a revision number, so check the actual artifacts. */
+export function stillOffered(
+  requested: readonly ReleaseIdentity[],
+  offered: readonly (ReleaseIdentity & { status?: string })[],
+  withdrawn: readonly { id: string; version: string }[],
+): boolean {
+  return requested.every(pkg =>
+    !withdrawn.some(item => item.id === pkg.id && item.version === pkg.version) &&
+    offered.some(item => item.id === pkg.id && item.version === pkg.version &&
+      item.digest === pkg.digest && (item.status === undefined || item.status === 'published')),
+  )
+}
+
+/** Install records are immutable. Recheck every requested member inside the
+ * serialized write so a late download cannot undo a more recent user action. */
+export function installationStillCurrent(
+  before: AccountState,
+  latest: AccountState,
+  requested: readonly { id: string }[],
+): boolean {
+  return requested.every(({ id }) => before.installed[id] === latest.installed[id])
 }
 
 /** The account with a new record, without mutating the input. */
@@ -216,6 +284,26 @@ export function withRemoved(state: ExtensionState, key: string, id: string): Ext
   }
 }
 
+/** Revoke this device's permission grants while keeping the installed package data. */
+export function withRevokedGrants(state: ExtensionState, key: string, id: string): ExtensionState {
+  const account = accountOf(state, key)
+  const record = account.installed[id]
+  if (!record?.grants?.length) return state
+  return {
+    ...state,
+    accounts: {
+      ...state.accounts,
+      [key]: {
+        ...account,
+        installed: {
+          ...account.installed,
+          [id]: { ...record, grants: [] },
+        },
+      },
+    },
+  }
+}
+
 export function withIgnored(
   state: ExtensionState,
   key: string,
@@ -236,6 +324,29 @@ export function withIgnored(
   }
 }
 
+/**
+ * Apply server withdrawals to one account.
+ *
+ * A version the server retracted stops being offered: the matching install
+ * record is removed (and the bar falls back if it was the main experience).
+ * Nothing else is touched — other versions, other packages, other accounts or
+ * devices, media and history are all outside this state. This is the exact
+ * operation the refresh path performs for `withdrawn` and `unified_withdrawn`.
+ */
+export function withWithdrawals(
+  state: ExtensionState,
+  key: string,
+  withdrawn: Array<{ id: string; version: string }>,
+): ExtensionState {
+  let updated = state
+  for (const item of withdrawn) {
+    if (updated.accounts[key]?.installed[item.id]?.version === item.version) {
+      updated = withRemoved(updated, key, item.id)
+    }
+  }
+  return updated
+}
+
 export function isIgnored(account: AccountState, id: string, version: string): boolean {
   return account.ignored[ignoredKey(id, version)] !== undefined
 }
@@ -249,6 +360,27 @@ export function withMainExperience(
   return {
     ...state,
     accounts: { ...state.accounts, [key]: { ...account, mainExperience: id } },
+  }
+}
+
+/**
+ * Enter or leave host-level safe boot.
+ *
+ * Nothing else changes: installs, grants, cached documents and layout
+ * preferences stay exactly as they were. Exiting does not revive a broken main
+ * experience; if the selected package is still unavailable the resolver keeps
+ * the default interface until it is repaired.
+ */
+export function withSafeBoot(
+  state: ExtensionState,
+  key: string,
+  active: boolean,
+): ExtensionState {
+  const account = accountOf(state, key)
+  if (account.safeBoot === active) return state
+  return {
+    ...state,
+    accounts: { ...state.accounts, [key]: { ...account, safeBoot: active } },
   }
 }
 
@@ -316,6 +448,36 @@ export function compareVersions(a: string, b: string): number {
   const bPre = b.includes('-')
   if (aPre !== bPre) return aPre ? -1 : 1
   return 0
+}
+
+type CatalogVersion = { id: string; version: string; status: string; incompatible?: string }
+
+/** Select one eligible release per package before comparing to the installed
+ * version. An archived version alongside the current release is not a rollback. */
+export function catalogChoices<T extends CatalogVersion>(entries: readonly T[], account?: AccountState): T[] {
+  const best = new Map<string, T>()
+  const stillPublished = new Set<string>()
+  for (const entry of entries) {
+    if (entry.status !== 'published') continue
+    if (account?.installed[entry.id]?.version === entry.version) stillPublished.add(entry.id)
+    if (entry.incompatible) continue
+    const previous = best.get(entry.id)
+    if (!previous || compareVersions(entry.version, previous.version) > 0) best.set(entry.id, entry)
+  }
+  return [...best.values()].filter(entry => {
+    // A transient preview error does not withdraw the installed version.
+    const installed = account?.installed[entry.id]
+    return !installed || !stillPublished.has(entry.id) || compareVersions(entry.version, installed.version) >= 0
+  })
+}
+
+/** Device actions and grants belong to the installed artifact only. */
+export function installedForEntry(
+  account: AccountState,
+  entry: { id: string; version: string; digest: string },
+): InstallRecord | undefined {
+  const record = account.installed[entry.id]
+  return record?.version === entry.version && record.digest === entry.digest ? record : undefined
 }
 
 export function verdictFor(

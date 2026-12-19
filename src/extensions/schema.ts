@@ -262,6 +262,7 @@ export interface ExperienceDocument {
   schema: string
   id: string
   api: number
+  capabilities?: string[]
   startup?: { page: string; fallback?: string; mode?: string }
   navigation?: { tabs: string[] }
   tabs: Tab[]
@@ -761,6 +762,16 @@ export function validateDocument(input: unknown, manifestId: string): Experience
   if (id !== manifestId) {
     throw new ExperienceError('document_json', `document id ${JSON.stringify(id)} does not match manifest id ${JSON.stringify(manifestId)}`)
   }
+  const capabilities: string[] = []
+  for (const capability of list(input.capabilities)) {
+    if (!(CAPABILITIES as readonly string[]).includes(String(capability))) {
+      throw new ExperienceError('capability_unknown', `unknown capability ${JSON.stringify(capability)}`)
+    }
+    if (capabilities.includes(String(capability))) {
+      throw new ExperienceError('duplicate_key', `duplicate capability ${JSON.stringify(capability)}`)
+    }
+    capabilities.push(String(capability))
+  }
   const pagesRaw = isRecord(input.pages) ? input.pages : {}
   const pages = pagesRaw as Record<string, unknown>
   if (Object.keys(pages).length > MAX_PAGES) {
@@ -933,6 +944,7 @@ export function validateDocument(input: unknown, manifestId: string): Experience
     schema: SCHEMA,
     id,
     api: 1,
+    ...(capabilities.length > 0 ? { capabilities } : {}),
     startup: input.startup as ExperienceDocument['startup'],
     navigation: input.navigation as ExperienceDocument['navigation'],
     tabs: tabs as Tab[],

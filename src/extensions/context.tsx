@@ -13,13 +13,28 @@ import { AppState } from 'react-native'
 import type { Connection } from '../api.ts'
 import { ApiError } from '../api.ts'
 import { useApp } from '../AppContext'
-import { fetchCatalog, fetchEvents, isMissingEndpoint, type CatalogEntry, type CatalogResponse } from './api.ts'
-import { installPackage, InstallError, type InstallStage } from './install.ts'
-import { rangeMatches } from './schema.ts'
+import {
+  fetchEvents,
+  fetchPreview,
+  fetchUnifiedCatalog,
+  isMissingEndpoint,
+  type CatalogEntry,
+  type CatalogResponse,
+} from './api.ts'
+import {
+  installPackage,
+  installUnifiedFromCatalog,
+  InstallError,
+  type InstallStage,
+} from './install.ts'
+import { HOST_API, rangeMatches } from './schema.ts'
 import { buildNavigation, type InstalledDoc, type NavModel } from './navigation.ts'
 import {
   accountKey,
   accountOf,
+  catalogChoices,
+  installationStillCurrent,
+  stillOffered,
   emptyAccount,
   ignoredKey,
   verdictFor,
@@ -28,12 +43,28 @@ import {
   withMainExperience,
   withPreference,
   withRemoved,
+  withRevokedGrants,
   withRevision,
+  withSafeBoot,
   withServer,
+  withWithdrawals,
   type AccountState,
   type ExtensionState,
   type InstallRecord,
 } from './state.ts'
+import {
+  buildDeviceEnvironment,
+  catalogWithdrawals,
+  incompatibleKeys,
+  mergeUnifiedCatalog,
+  toCatalogEntry,
+} from './unified.ts'
+import {
+  requirementsByPackage,
+  resolveHostView,
+  type HostViewOptions,
+  type SafeBootReason,
+} from './safeBoot.ts'
 import { useHistoryDelivery } from './delivery'
 import { loadExtensionState, saveExtensionState, clearExtensionState } from './storage.ts'
 
@@ -51,6 +82,14 @@ export interface Notice {
   added: string[]
 }
 
+export interface InstallRequestOptions {
+  /**
+   * The confirmation dialog already showed the permissions the preview said
+   * would be added. Unified installs require this when new permissions appear.
+   */
+  confirmedPermissions?: boolean
+}
+
 export interface ExtensionValue {
   ready: boolean
   /** The server has an extension surface this build understands. */
@@ -60,6 +99,10 @@ export interface ExtensionValue {
   state: ExtensionState | null
   docs: InstalledDoc[]
   nav: NavModel
+  /** Host-level safe boot: optional experiences are skipped, installs/grants/data kept. */
+  safeBoot: boolean
+  /** Why safe boot is on (`explicit`, or why the main experience is unavailable). */
+  safeBootReason: SafeBootReason | null
   loading: boolean
   error: ApiError | null
   stage: Record<string, InstallStage>
@@ -67,11 +110,14 @@ export interface ExtensionValue {
   /** Versions newer than the installed one, keyed by package id. */
   updates: Record<string, CatalogEntry>
   refresh: () => Promise<void>
-  install: (entry: CatalogEntry) => Promise<void>
+  install: (entry: CatalogEntry, options?: InstallRequestOptions) => Promise<void>
   ignore: (entry: CatalogEntry) => Promise<void>
   remove: (id: string) => Promise<void>
+  revokeGrants: (id: string) => Promise<void>
   setMain: (id: string | null) => Promise<void>
   setPreference: (patch: { lastTab?: string | null; startup?: string | null; endPolicy?: string | null }) => Promise<void>
+  /** Enter or leave safe boot. Never uninstalls, re-grants or deletes data. */
+  setSafeBoot: (active: boolean) => Promise<void>
   dismissNotice: () => void
   /** Recovery entry: forget this device's installs, keep the account. */
   reset: () => Promise<void>
@@ -122,7 +168,23 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
     return state.accounts[key] ?? emptyAccount()
   }, [key, state])
 
-  useHistoryDelivery(connection, catalog?.server_id ?? null, account)
+  // Effective view: broken/unavailable packages are dropped from composition,
+  // and an unavailable main experience falls back to the default interface.
+  // The raw install records stay untouched for the extension centre.
+  const requirements = useMemo(
+    () => requirementsByPackage(catalog?.entries ?? []),
+    [catalog?.entries],
+  )
+  const incompatible = useMemo(
+    () => incompatibleKeys(catalog?.entries ?? []),
+    [catalog?.entries],
+  )
+  const hostOptions = useMemo<HostViewOptions>(
+    () => ({ incompatibleKeys: incompatible, requirementsByPackage: requirements }),
+    [incompatible, requirements],
+  )
+  const hostView = useMemo(() => resolveHostView(account, hostOptions), [account, hostOptions])
+  useHistoryDelivery(connection, catalog?.server_id ?? null, account, hostOptions)
   const writes = useRef(Promise.resolve())
   const apply = useCallback((updater: (current: ExtensionState) => ExtensionState) => {
     const commit = writes.current.then(async () => {
@@ -137,6 +199,7 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
     writes.current = commit.catch(() => setError(new ApiError(0, 'storage', 'Could not save extension settings.')))
     return commit
   }, [])
+  const latestCatalog = useRef<CatalogResponse | null>(null)
   const refreshNumber = useRef(0)
   const refresh = useCallback(async () => {
     const live = connectionRef.current
@@ -144,28 +207,63 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
     const seq = ++refreshNumber.current
     setLoading(true)
     try {
-      const next = await fetchCatalog(live, '1.0.0')
+      // Opt-in unified catalogue. An older server ignores the extra query
+      // parameters and answers with the legacy list only, so the old
+      // experience flow keeps working without a separate fallback request.
+      const next = await fetchUnifiedCatalog(live, HOST_API)
       // A catalog asked of one server must never be installed into another
       // account that was signed in while the answer was travelling.
       if (connectionRef.current !== live || seq !== refreshNumber.current) return
-      setCatalogState({ owner: live, value: next })
-      setSupported(true)
-      setError(null)
+      latestCatalog.current = next
       const serverKey = accountKey(next.server_id, live.user.id)
       const previousRevision = stateRef.current?.accounts[serverKey]?.revision ?? 0
+      // Legacy and unified withdrawals are applied before previews, so a
+      // package that just disappeared is not reported as installed to the
+      // server when the remaining packages are evaluated.
+      const withdrawals = catalogWithdrawals(next)
       await apply(current => {
-        let updated = withRevision(withServer(current, live.baseUrl, next.server_id), serverKey, next.revision)
-        for (const item of next.withdrawn ?? []) {
-          if (updated.accounts[serverKey]?.installed[item.id]?.version === item.version) updated = withRemoved(updated, serverKey, item.id)
-        }
-        return updated
+        const updated = withRevision(withServer(current, live.baseUrl, next.server_id), serverKey, next.revision)
+        return withWithdrawals(updated, serverKey, withdrawals)
       })
       if (connectionRef.current !== live || seq !== refreshNumber.current) return
+      // Server-side pure preview per unified package, against this device's
+      // installed/grants snapshot. The server stores no device choice and does
+      // not install or grant anything. One failed preview marks that entry
+      // not-installable; the rest of the catalogue is unaffected.
+      const unified = next.unified ?? []
+      let mapped: CatalogEntry[] = []
+      if (unified.length > 0) {
+        const environment = buildDeviceEnvironment(
+          stateRef.current?.accounts[serverKey] ?? emptyAccount(),
+        )
+        mapped = await Promise.all(
+          unified.map(async item => {
+            try {
+              const preview = await fetchPreview(live, {
+                id: item.id,
+                version: item.version,
+                environment,
+              })
+              return toCatalogEntry(item, preview)
+            } catch (cause) {
+              const code =
+                cause instanceof ApiError ? cause.code || 'preview_failed' : 'preview_failed'
+              return toCatalogEntry(item, null, { failure: code })
+            }
+          }),
+        )
+      }
+      if (connectionRef.current !== live || seq !== refreshNumber.current) return
+      const merged: CatalogResponse = mergeUnifiedCatalog(next, mapped)
+      setCatalogState({ owner: live, value: merged })
+      setSupported(true)
+      setError(null)
       // A new revision with entries this phone has never seen is the one thing
       // worth a notice. It never installs anything by itself.
       if (next.revision > previousRevision) {
-        const added = next.entries
-          .filter(entry => entry.status === 'published' && !stateRef.current?.accounts[serverKey]?.ignored[ignoredKey(entry.id, entry.version)] && stateRef.current?.accounts[serverKey]?.installed[entry.id]?.version !== entry.version)
+        const accountNow = stateRef.current?.accounts[serverKey]
+        const added = catalogChoices(merged.entries, accountNow)
+          .filter(entry => !accountNow?.ignored[ignoredKey(entry.id, entry.version)] && accountNow?.installed[entry.id]?.version !== entry.version)
           .map(entry => entry.id)
         setNotice(added.length ? { revision: next.revision, added } : null)
       }
@@ -174,6 +272,7 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
       if (isMissingEndpoint(cause)) {
         // An older server has no extension surface. The pure client keeps
         // working; the extension centre explains instead of showing an error.
+        latestCatalog.current = null
         setSupported(false)
         setCatalogState(null)
         setError(null)
@@ -221,7 +320,7 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
   }, [connection, refresh])
 
   const install = useCallback(
-    async (entry: CatalogEntry) => {
+    async (entry: CatalogEntry, options: InstallRequestOptions = {}) => {
       const live = connectionRef.current
       if (!live || !key || live !== connection || !catalog) return
       const alive = () => connectionRef.current === live
@@ -249,7 +348,8 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
             if (conflict) throw new InstallError('failed', 'conflict', `${pkg.id} / ${conflict}`)
           }
         }
-        validate(account)
+        const currentAccount = stateRef.current?.accounts[key] ?? account
+        validate(currentAccount)
         if (entry.kind === 'bundle' && (entry.members?.length ?? 0) > 0) {
           for (const member of entry.members ?? []) {
             const target = catalog?.entries.find(
@@ -262,7 +362,7 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
                 `The bundle needs ${member.id} ${member.version}, which the server does not offer.`,
               )
             }
-            const current = account.installed[member.id]
+            const current = currentAccount.installed[member.id]
             if (current?.version === member.version && current.digest === target.digest && current.capabilities?.length) continue
             setStage(prev => ({ ...prev, [member.id]: 'confirmed' }))
             const memberRecord = await installPackage(live, target, current, {
@@ -274,26 +374,55 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
             records.push(memberRecord)
           }
         }
-        const previous = account.installed[entry.id]
-        const record = await installPackage(live, entry, previous, {
-          onStage: (next, progress) => {
-            setStage(current => ({ ...current, [entry.id]: next }))
-            void progress
-          },
-        })
+        const previous = currentAccount.installed[entry.id]
+        let record: InstallRecord
+        if (entry.format === 'localreel.package') {
+          // Re-evaluate the unified package right before installing: the
+          // catalogue verdict was computed at refresh time and the device may
+          // have changed since (another install, a removal, a new grant). A
+          // package that no longer selects exactly one usable declarative
+          // component, or that now asks for new permissions without the
+          // dialog's confirmation, is refused before anything is downloaded.
+          record = await installUnifiedFromCatalog(
+            live,
+            entry,
+            buildDeviceEnvironment(currentAccount),
+            {
+              previous,
+              confirmedPermissions: options.confirmedPermissions === true,
+              onStage: (next, progress) => {
+                setStage(current => ({ ...current, [entry.id]: next }))
+                void progress
+              },
+            },
+          )
+        } else {
+          record = await installPackage(live, entry, previous, {
+            onStage: (next, progress) => {
+              setStage(current => ({ ...current, [entry.id]: next }))
+              void progress
+            },
+          })
+        }
         if (!alive()) {
           throw new InstallError('failed', 'cancelled', 'The account changed during the install.')
         }
         records.push(record)
         await apply(current => {
           if (!alive()) throw new InstallError('failed', 'cancelled', 'Account changed')
-          validate(current.accounts[key] ?? emptyAccount())
+          const account = current.accounts[key] ?? emptyAccount()
+          const fresh = latestCatalog.current
+          if (!fresh || fresh.server_id !== catalog.server_id ||
+              !stillOffered(requested, [...fresh.entries, ...(fresh.unified ?? [])], catalogWithdrawals(fresh)) ||
+              !installationStillCurrent(currentAccount, account, requested)) {
+            throw new InstallError('failed', 'cancelled', 'Installed packages changed. Review the installation again.')
+          }
+          validate(account)
           let next = withInstalls(current, key, records)
           const candidate = Object.values(next.accounts[key]!.installed)
           const routes = buildNavigation(candidate)
           const conflict = routes.conflicts.find(value => !['page:library', 'page:profile', 'page:settings', 'page:extensions'].includes(value))
           if (conflict) throw new InstallError('failed', 'conflict', conflict)
-          const account = current.accounts[key] ?? emptyAccount()
           // A package that reorganises the bar becomes the main experience when
           // the person has not chosen one; an existing choice is never replaced
           // by an update.
@@ -315,7 +444,7 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [account.installed, apply, catalog?.entries, connection, key],
+    [account, apply, catalog, connection, key],
   )
 
   const ignore = useCallback(
@@ -348,10 +477,26 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
     [apply, key],
   )
 
+  const revokeGrants = useCallback(
+    async (id: string) => {
+      if (!key) return
+      await apply(current => withRevokedGrants(current, key, id))
+    },
+    [apply, key],
+  )
+
   const setPreference = useCallback(
     async (patch: { lastTab?: string | null; startup?: string | null; endPolicy?: string | null }) => {
       if (!key) return
       await apply(current => withPreference(current, key, patch))
+    },
+    [apply, key],
+  )
+
+  const setSafeBoot = useCallback(
+    async (active: boolean) => {
+      if (!key) return
+      await apply(current => withSafeBoot(current, key, active))
     },
     [apply, key],
   )
@@ -370,36 +515,28 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
     setState(reloaded)
   }, [])
 
-  const docs: InstalledDoc[] = useMemo(
-    () =>
-      Object.values(account.installed)
-        .map(record => ({
-          id: record.id,
-          version: record.version,
-          document: record.document,
-          capabilities: record.capabilities ?? [],
-          grants: record.grants ?? [],
-        }))
-        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-    [account.installed],
-  )
+  // The host composes only from docs that still work here. While safe boot is
+  // active this is empty, so the host's own tabs (library, extensions, profile)
+  // are used and every optional experience is skipped; installs, grants and
+  // cached documents stay in `account`.
+  const docs: InstalledDoc[] = hostView.docs
 
   const nav = useMemo(
     () =>
-      buildNavigation(docs, account.mainExperience, {
-        installedIds: new Set(docs.map(doc => doc.id)),
+      buildNavigation(hostView.docs, hostView.mainId, {
+        installedIds: new Set(hostView.docs.map(doc => doc.id)),
         // The host implements the whole capability list; a when.capability
         // clause therefore depends on this build, not on which package is on.
-        capabilities: new Set(docs.flatMap(doc => doc.capabilities ?? [])),
+        capabilities: new Set(hostView.docs.flatMap(doc => doc.capabilities ?? [])),
       }),
-    [account.mainExperience, docs],
+    [hostView],
   )
 
   const updates = useMemo(() => {
     const map: Record<string, CatalogEntry> = {}
-    for (const entry of catalog?.entries ?? []) {
+    for (const entry of catalogChoices(catalog?.entries ?? [], account)) {
       const verdict = verdictFor(account, entry)
-      if (verdict.action === 'update' || verdict.action === 'rollback') map[entry.id] = entry
+      if (verdict.action === 'update') map[entry.id] = entry
     }
     return map
   }, [account, catalog?.entries])
@@ -413,6 +550,8 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
       state,
       docs,
       nav,
+      safeBoot: hostView.safeBoot,
+      safeBootReason: hostView.reason,
       loading,
       error,
       stage,
@@ -422,8 +561,10 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
       install,
       ignore,
       remove,
+      revokeGrants,
       setMain,
       setPreference,
+      setSafeBoot,
       dismissNotice,
       reset,
     }),
@@ -435,6 +576,7 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
       dismissNotice,
       docs,
       error,
+      hostView,
       ignore,
       install,
       loading,
@@ -442,8 +584,10 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
       notice,
       refresh,
       remove,
+      revokeGrants,
       reset,
       setMain,
+      setSafeBoot,
       setPreference,
       stage,
       state,

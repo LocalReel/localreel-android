@@ -9,6 +9,7 @@ import type {
   MediaPage,
   MediaState,
   Playback,
+  PlaybackNegotiationRequest,
   SeriesDetail,
   SeriesList,
   StatePatch,
@@ -430,10 +431,20 @@ export function fetchMediaDetail(connection: Connection, id: number): Promise<Me
   return request<MediaDetail>(connection, `/api/v1/media/${id}`)
 }
 
+export interface PreparePlaybackOptions {
+  format?: 'hls'
+  retry?: boolean
+  /**
+   * T05 capability negotiation body. When absent the request is exactly the
+   * legacy POST (no body, no Content-Type); when present it is sent as JSON.
+   */
+  negotiation?: PlaybackNegotiationRequest
+}
+
 export function preparePlayback(
   connection: Connection,
   id: number,
-  options: { format?: 'hls'; retry?: boolean } = {},
+  options: PreparePlaybackOptions = {},
 ): Promise<Playback> {
   const params = new URLSearchParams()
   if (options.format) params.set('format', options.format)
@@ -441,6 +452,15 @@ export function preparePlayback(
   const suffix = params.toString() ? `?${params.toString()}` : ''
   return request<Playback>(connection, `/api/v1/media/${id}/playback${suffix}`, {
     method: 'POST',
+    ...(options.negotiation
+      ? {
+          headers: {
+            'Content-Type': 'application/json',
+            ...(options.format === 'hls' ? {} : { 'x-localreel-processing-trial': '1' }),
+          },
+          body: JSON.stringify(options.negotiation),
+        }
+      : {}),
   })
 }
 

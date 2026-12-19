@@ -3,7 +3,7 @@ import { resolveLaunch } from '../launch.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { buildNavigation, playbackFeatures, ensureCoreTabs, type InstalledDoc } from './navigation.ts'
+import { buildNavigation, playbackFeatures, ensureCenterTab, ensureCoreTabs, type InstalledDoc, type NavTab } from './navigation.ts'
 import { SCHEMA, type ExperienceDocument, type Page } from './schema.ts'
 
 /**
@@ -222,6 +222,17 @@ test('one package cannot supply the consent another package lacks', () => {
   assert.equal(features.history || features.historyPage || features.likes || features.favorites, false)
 })
 
+test('an unmounted bundled default is not a missing user preference', () => {
+  const nav = buildNavigation([])
+  const tabs = ensureCoreTabs([])
+  assert.equal(resolveLaunch(tabs, nav, null, null, 'browse').tab, 'library')
+  assert.equal(resolveLaunch(tabs, nav, null, null, 'browse').missing, false)
+  assert.equal(resolveLaunch(tabs, nav, 'browse', null, 'library').missing, true)
+  assert.equal(resolveLaunch(tabs, nav, 'last', 'removed', 'library').missing, true)
+  const browse = { ...tabs[0]!, key: 'books', page: 'browse' }
+  assert.equal(resolveLaunch([...tabs, browse], nav, null, null, 'browse').tab, 'books')
+})
+
 test('a contributed feed can be renamed without changing the start preference logic', () => {
   const shelf = doc('third.party', {
     tabs: [{ key: 'newtab', page: 'films', icon: 'play', label: { en: 'Films' } }],
@@ -230,4 +241,24 @@ test('a contributed feed can be renamed without changing the start preference lo
   const nav = buildNavigation([shelf])
   assert.deepEqual(resolveLaunch(nav.tabs, nav, 'continue'), { tab: 'newtab', mode: 'continue', missing: false })
   assert.equal(resolveLaunch(nav.tabs, nav, 'films').tab, 'newtab')
+})
+
+test('a server-installed experience keeps the host extension centre reachable', () => {
+  const shelf = doc('third.party', {
+    tabs: [{ key: 'newtab', page: 'films', icon: 'play', label: { en: 'Films' } }],
+    pages: { films: { node: { type: 'immersiveStage' } } },
+  })
+  const nav = buildNavigation([shelf])
+  const core = ensureCoreTabs(nav.tabs)
+  assert.equal(core.some(tab => tab.page === 'extensions'), false)
+  const withCenter = ensureCenterTab(core, true)
+  const center = withCenter.find(tab => tab.page === 'extensions')
+  assert.ok(center)
+  assert.equal(center?.owner, 'host')
+  assert.equal(ensureCenterTab(core, false).length, core.length)
+  const conflict: NavTab[] = [...core, { ...center!, key: 'host-extensions', page: 'films' }]
+  const resolved = ensureCenterTab(conflict, true)
+  const resolvedCenter = resolved.find(tab => tab.page === 'extensions')
+  assert.ok(resolvedCenter)
+  assert.notEqual(resolvedCenter?.key, 'host-extensions')
 })

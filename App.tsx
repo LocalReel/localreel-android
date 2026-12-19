@@ -19,10 +19,12 @@ import {
 } from 'lucide-react-native'
 
 import { AppProvider, useApp } from './src/AppContext'
+import { InterfaceHost, InterfaceLink, useInterface } from './src/extensions/InterfaceHost'
 import { ExtensionsProvider, useExtensions } from './src/extensions/context'
-import { ensureCoreTabs, type NavTab } from './src/extensions/navigation'
+import { ensureCenterTab, ensureCoreTabs, HOST_TABS, type NavTab } from './src/extensions/navigation'
 import { resolveLaunch } from './src/launch'
 import { PageView } from './src/extensions/renderer'
+import { Text } from './src/components/Text'
 import { PackagePage, PackagePageScreen } from './src/screens/PackagePage'
 import { t } from './src/i18n.ts'
 import { ConnectScreen } from './src/screens/ConnectScreen'
@@ -33,6 +35,7 @@ import { ProfileScreen } from './src/screens/ProfileScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { AboutSettings } from './src/screens/settings/AboutSettings'
 import { AdvancedSettings } from './src/screens/settings/AdvancedSettings'
+import { WorkspaceSettings } from './src/screens/settings/WorkspaceSettings'
 import { AppearanceSettings } from './src/screens/settings/AppearanceSettings'
 import { PlaybackSettings } from './src/screens/settings/PlaybackSettings'
 import { ServerSettings } from './src/screens/settings/ServerSettings'
@@ -48,11 +51,22 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <ExtensionsProvider>
-          <Root />
-        </ExtensionsProvider>
+        <InterfaceHost>
+          <ExtensionsProvider>
+            <Root />
+          </ExtensionsProvider>
+        </InterfaceHost>
       </AppProvider>
     </SafeAreaProvider>
+  )
+}
+
+function ExtensionRoute() {
+  const { view } = useInterface()
+  return view.hasCenter ? <ExtensionCenterScreen /> : (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <InterfaceLink />
+    </View>
   )
 }
 
@@ -135,13 +149,18 @@ function Root() {
             options={{ animation: 'slide_from_right' }}
           />
           <Stack.Screen
+            name="SettingsWorkspace"
+            component={WorkspaceSettings}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
             name="Extensions"
-            component={ExtensionCenterScreen}
+            component={ExtensionRoute}
             options={{ animation: 'slide_from_right' }}
           />
           <Stack.Screen
             name="History"
-            component={HistoryScreen}
+            component={HistoryRoute}
             options={{ animation: 'slide_from_right' }}
           />
           <Stack.Screen name="ExtPage" component={PackagePageScreen} options={{ animation: 'fade' }} />
@@ -158,16 +177,45 @@ function Root() {
 }
 
 /**
+ * History stays a host route, but safe boot pauses optional experiences — and
+ * their history is one of them. The guard means a deep link cannot open the
+ * history surface while safe boot is on; installs, grants and data are kept.
+ */
+function HistoryRoute() {
+  const { safeBoot } = useExtensions()
+  if (!safeBoot) return <HistoryScreen />
+  return <SafeBootHistoryNotice />
+}
+
+function SafeBootHistoryNotice() {
+  const { theme, prefs } = useApp()
+  const zh = prefs.language === 'zh'
+  return (
+    <View
+      style={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 32,
+        gap: 8,
+        backgroundColor: theme.bg,
+      }}
+    >
+      <Text variant="title">{zh ? '安全启动已开启' : 'Safe boot is on'}</Text>
+      <Text variant="small" tone="muted" style={{ textAlign: 'center' }}>
+        {zh
+          ? '可选体验已暂停，历史记录暂不可用。已安装的扩展、权限和数据仍然保留。'
+          : 'Optional experiences are paused, so history is unavailable. Installed packages, permissions and your data are kept.'}
+      </Text>
+    </View>
+  )
+}
+
+/**
  * The stage palette has no muted white; 62% white reads as secondary against
  * #050506 without vanishing into it.
  */
 const ON_STAGE_MUTED = 'rgba(255, 255, 255, 0.62)'
-
-const HOST_TABS: NavTab[] = [
-  { key: 'library', label: { en: 'Library', zh: '媒体库' }, icon: 'library', page: 'library', owner: 'host', order: 10 },
-  { key: 'extensions', label: { en: 'Extensions', zh: '扩展' }, icon: 'puzzle', page: 'extensions', owner: 'host', order: 20 },
-  { key: 'profile', label: { en: 'Me', zh: '我的' }, icon: 'user', page: 'profile', owner: 'host', order: 30 },
-]
 
 /**
  * The tab bar the installed packages ask for.
@@ -177,8 +225,9 @@ const HOST_TABS: NavTab[] = [
  * recovery entry in "Me" so a broken install can always be removed.
  */
 function MainTabs() {
+  const { view } = useInterface()
   const { theme, prefs } = useApp()
-  const { nav, account, notice, dismissNotice, setPreference } = useExtensions()
+  const { nav, account, notice, dismissNotice, setPreference, safeBoot } = useExtensions()
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
   useEffect(() => {
     if (!notice || !navigation.isFocused()) return
@@ -189,19 +238,27 @@ function MainTabs() {
     ])
   }, [notice, navigation, dismissNotice, prefs.language])
 
-  const tabs: NavTab[] =
-    nav.tabs.length > 0
+  const defaultTabs: NavTab[] = (safeBoot ? HOST_TABS : view.tabs).map(tab =>
+    // With a package contributing personal entries (history, likes), the
+    // third tab has to be "Me": otherwise those entries exist and there is
+    // no way to open them. With nothing installed it stays the pure
+    // Settings tab, as the design shows. Safe boot keeps "Me" so its own
+    // safe-boot row (and the extension/recovery rows) stay reachable.
+    tab.page === 'settings' && nav.profile.length > 0
+      ? { ...tab, label: { en: 'Me', zh: '我的' }, icon: 'user', page: 'profile' }
+      : tab,
+  )
+  // Safe boot skips every optional experience: the host's own tabs are used
+  // even if the composed navigation still had something to offer.
+  const composed: NavTab[] = safeBoot
+    ? defaultTabs
+    : nav.tabs.length > 0
       ? ensureCoreTabs(nav.tabs)
-      : HOST_TABS.map(tab =>
-          // With a package contributing personal entries (history, likes), the
-          // third tab has to be "Me": otherwise those entries exist and there is
-          // no way to open them. With nothing installed it stays the pure
-          // Settings tab, as the design shows.
-          tab.key === 'profile' && nav.profile.length === 0
-            ? { ...tab, label: { en: 'Settings', zh: '设置' }, icon: 'settings', page: 'settings' }
-            : tab,
-        )
-  const pure = nav.tabs.length === 0
+      : defaultTabs
+  const tabs = view.hasCenter
+    ? ensureCenterTab(composed, true)
+    : composed.filter(tab => tab.page !== 'extensions')
+  const pure = !safeBoot && nav.tabs.length === 0 && tabs.some(tab => tab.page === 'settings')
 
   /*
    * "Start page" is a promise, not a label: the tab named there is the one the
@@ -210,13 +267,17 @@ function MainTabs() {
    * package was removed, or the key is not a tab) falls back to the library,
    * which is what the contract asks for.
    */
-  const [launch] = useState(() => resolveLaunch(tabs, nav, account.startup, account.lastTab))
+  const [launch] = useState(() => resolveLaunch(tabs, nav, account.startup, account.lastTab, view.startup))
+  // A safe-boot toggle can remove the tab the bar was launched on. Keep the
+  // navigator on a tab that exists, and do not report a start page as "missing"
+  // when safe boot itself replaced the bar.
+  const initialTab = tabs.some(tab => tab.key === launch.tab) ? launch.tab : tabs[0]?.key ?? 'library'
   useEffect(() => {
-    if (launch.missing) Alert.alert(t('extensions.title'), prefs.language === 'zh' ? '原启动页已不可用，已打开媒体库。' : 'The start page is unavailable. Opened the library.')
-  }, [launch])
+    if (launch.missing && !safeBoot) Alert.alert(t('extensions.title'), prefs.language === 'zh' ? '原启动页已不可用，已打开媒体库。' : 'The start page is unavailable. Opened the library.')
+  }, [launch, safeBoot, prefs.language])
   return (
     <Tab.Navigator
-      initialRouteName={launch.tab}
+      initialRouteName={initialTab}
       screenListeners={({ route }) => ({ focus: () => {
         if (route.name !== account.lastTab && tabs.some(tab => tab.key === route.name && !['settings', 'profile', 'extensions'].includes(tab.page))) {
           void setPreference({ lastTab: route.name }).catch(() => {})
@@ -249,7 +310,7 @@ function MainTabs() {
           name={tab.key}
           options={{ title: tabLabel(tab, prefs.language) }}
         >
-          {() => <TabContent tab={tab} initialMode={tab.key === launch.tab ? launch.mode : 'recommended'} />}
+          {() => <TabContent tab={tab} initialMode={tab.key === initialTab ? launch.mode : 'recommended'} />}
         </Tab.Screen>
       ))}
     </Tab.Navigator>
@@ -275,14 +336,14 @@ function tabIcon(name: string, color: string, size: number, pure: boolean) {
 }
 
 function TabContent({ tab, initialMode }: { tab: NavTab; initialMode: 'recommended' | 'continue' }) {
-  const { nav, account } = useExtensions()
+  const { nav } = useExtensions()
   // The host's own pages are the only ones identified by name; everything else
   // is whatever page that package declared, drawn by the generic renderer.
   switch (tab.page) {
     case 'library':
       return <LibraryScreen />
     case 'extensions':
-      return <ExtensionCenterScreen />
+      return <ExtensionRoute />
     case 'profile':
       return <ProfileScreen />
     case 'settings':

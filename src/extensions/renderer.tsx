@@ -19,6 +19,7 @@ import { useExtensions } from './context'
 import { useThumbnail } from '../useThumbnail.ts'
 import { HistoryScreen } from '../screens/HistoryScreen'
 import { useApp } from '../AppContext'
+import { useOptionalInterface } from './InterfaceHost'
 import { t } from '../i18n'
 import { media, type Theme } from '../theme'
 import type { Media } from '../types'
@@ -54,7 +55,10 @@ const MAX_RENDER_DEPTH = 24
 export function NodeView(props: RendererProps): ReactNode {
   const { node, depth = 0 } = props
   const { account } = useExtensions()
-  const owner = props.owner ? account.installed[props.owner] : undefined
+  const iface = useOptionalInterface()
+  const owner = props.owner
+    ? (account.installed[props.owner] ?? iface?.view.owners[props.owner])
+    : undefined
   if (node.when?.installed && !account.installed[node.when.installed]) return null
   if (node.when?.capability && !owner?.capabilities?.includes(node.when.capability)) return null
   if (props.owner) {

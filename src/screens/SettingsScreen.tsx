@@ -1,9 +1,10 @@
 import Constants from 'expo-constants'
 import { useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
-import { Info, Palette, Play, Server, ShieldAlert } from 'lucide-react-native'
+import { Info, Layers, Palette, Play, Server, ShieldAlert } from 'lucide-react-native'
 
 import { useApp } from '../AppContext'
+import { InterfaceLink } from '../extensions/InterfaceHost'
 import { Screen } from '../components/Screen'
 import { SettingsCard } from '../components/ToggleRow'
 import { Text } from '../components/Text'
@@ -63,6 +64,7 @@ export function SettingsScreen() {
         </SettingsCard>
       </Section>
 
+      <InterfaceLink />
       <Section label={t('settings.group.application')}>
         <SettingsCard>
           <HubRow
@@ -81,6 +83,17 @@ export function SettingsScreen() {
             title={t('settings.about')}
             body={`LocalReel for Android ${version}`}
             onPress={() => navigation.navigate('SettingsAbout')}
+          />
+          <RowDivider />
+          <HubRow
+            icon={<Layers color={theme.accent} size={17} />}
+            title={prefs.language === 'zh' ? '工作空间' : 'Workspace'}
+            body={
+              prefs.language === 'zh'
+                ? '预览并应用另一台设备的布局快照'
+                : 'Preview and apply a layout snapshot from another device'
+            }
+            onPress={() => navigation.navigate('SettingsWorkspace')}
           />
           <RowDivider />
           <HubRow

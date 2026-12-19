@@ -7,6 +7,7 @@ import { ChevronLeft } from 'lucide-react-native'
 
 import { useApp } from '../AppContext'
 import { useExtensions } from '../extensions/context'
+import { useOptionalInterface } from '../extensions/InterfaceHost'
 import { NodeView } from '../extensions/renderer'
 import { localized, type Action } from '../extensions/schema'
 import { Text } from '../components/Text'
@@ -25,11 +26,15 @@ export function PackagePage({ owner, page, folder, initialMode }: { owner: strin
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>()
   const insets = useSafeAreaInsets()
   const [search, setSearch] = useState('')
-  const { nav, docs } = useExtensions()
+  const { nav: hostNav, docs } = useExtensions()
+  const iface = useOptionalInterface()
   const { theme, prefs } = useApp()
   const locale = prefs.language
 
-  const installed = docs.find(doc => doc.id === owner)
+  const bundled = iface?.view.owners[owner]
+  const official = !!bundled && !docs.some(doc => doc.id === owner)
+  const installed = docs.find(doc => doc.id === owner) ?? bundled
+  const nav = official ? iface!.view.nav : hostNav
   const document = installed?.document
   const declared = document?.pages?.[page]
   const canRead = installed?.capabilities?.includes('media.read') === true

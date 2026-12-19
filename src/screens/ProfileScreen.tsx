@@ -9,19 +9,24 @@ import {
   Clock,
   Heart,
   Languages,
+  Layers,
   LogOut,
   Monitor,
   Palette,
   Play,
   Puzzle,
   Server,
+  ShieldCheck,
+  ShieldOff,
   SlidersHorizontal,
 } from 'lucide-react-native'
 
 import { fetchDiscovery } from '../api'
 import { useApp } from '../AppContext'
+import { InterfaceLink } from '../extensions/InterfaceHost'
 import { Text } from '../components/Text'
 import { useExtensions } from '../extensions/context'
+import { safeBootExplanation } from '../extensions/safeBoot'
 import { localized } from '../extensions/schema'
 import { t } from '../i18n'
 import { radius, space } from '../theme'
@@ -42,7 +47,16 @@ export function ProfileScreen() {
   const { connection, theme, prefs } = useApp()
   const navigation = useNavigation<Nav>()
   const insets = useSafeAreaInsets()
-  const { nav, account, setPreference, catalog, remove } = useExtensions()
+  const {
+    nav,
+    account,
+    setPreference,
+    catalog,
+    remove,
+    safeBoot,
+    safeBootReason,
+    setSafeBoot,
+  } = useExtensions()
   const [openDevice, setOpenDevice] = useState<string | null>(null)
 
   if (!connection) return null
@@ -56,6 +70,38 @@ export function ProfileScreen() {
     if (!startupChoices.some(item => item.value === tab.key) && nav.pages[tab.page]) startupChoices.push({ value: tab.key, label: localized(tab.label, locale) ?? tab.key })
   }
   const endPolicy = account.endPolicy ?? nav.endPolicy?.default ?? 'nextEpisode'
+
+  const toggleSafeBoot = () => {
+    const zh = locale === 'zh'
+    if (safeBoot && account.safeBoot) {
+      void setSafeBoot(false)
+      return
+    }
+    if (safeBoot) {
+      Alert.alert(
+        zh ? '安全启动已自动开启' : 'Safe boot is on automatically',
+        zh
+          ? '选中的主体验当前不可用。可以到扩展中心移除或重新安装它；已安装的扩展、权限和数据都会保留。'
+          : 'The selected main experience is unavailable. Remove or reinstall it in Extensions; installed packages, permissions and data are kept.',
+        [
+          { text: t('common.cancel'), style: 'cancel' },
+          { text: t('extensions.title'), onPress: () => navigation.navigate('Extensions') },
+        ],
+      )
+      return
+    }
+    Alert.alert(
+      zh ? '开启安全启动？' : 'Turn on safe boot?',
+      zh
+        ? '可选体验会暂停，应用显示默认界面。已安装的扩展、权限、缓存和数据都会保留，关闭安全启动即可恢复。'
+        : 'Optional experiences are paused and the default interface is shown. Installed packages, permissions, cached documents and data are kept, and turning safe boot off restores them.',
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: zh ? '开启' : 'Turn on', onPress: () => void setSafeBoot(true) },
+      ],
+      { cancelable: true },
+    )
+  }
 
   /**
    * A personal entry does whatever its action says.
@@ -148,6 +194,7 @@ export function ProfileScreen() {
         </Group>
       ) : null}
 
+      <InterfaceLink />
       <SectionTitle title={t('profile.device')} />
       <Group>
         <Row
@@ -158,6 +205,30 @@ export function ProfileScreen() {
             total: catalog?.entries.length ?? 0,
           })}
           onPress={() => navigation.navigate('Extensions')}
+        />
+        <Row
+          icon={
+            safeBoot ? (
+              <ShieldCheck color={theme.accent} size={19} />
+            ) : (
+              <ShieldOff color={theme.muted} size={19} />
+            )
+          }
+          label={locale === 'zh' ? '安全启动' : 'Safe boot'}
+          detail={
+            safeBoot
+              ? account.safeBoot
+                ? locale === 'zh'
+                  ? '已开启'
+                  : 'On'
+                : locale === 'zh'
+                  ? '自动'
+                  : 'Auto'
+              : locale === 'zh'
+                ? '关闭'
+                : 'Off'
+          }
+          onPress={toggleSafeBoot}
         />
         <Row
           icon={<Play color={theme.accent} size={19} />}
@@ -217,8 +288,26 @@ export function ProfileScreen() {
           label={t('settings.playback')}
           onPress={() => navigation.navigate('SettingsPlayback')}
         />
+        <Row
+          icon={<Layers color={theme.fg} size={19} />}
+          label={locale === 'zh' ? '\u5de5\u4f5c\u7a7a\u95f4' : 'Workspace'}
+          onPress={() => navigation.navigate('SettingsWorkspace')}
+        />
         <Row icon={<Puzzle color={theme.fg} size={19} />} label={t('settings.about')} onPress={() => navigation.navigate('SettingsAbout')} />
       </Group>
+
+      {safeBoot ? (
+        <View style={[styles.safeBoot, { backgroundColor: theme.raised, borderColor: theme.line }]}>
+          <Text variant="small">
+            {locale === 'zh'
+              ? '安全启动已开启。可选体验已暂停，扩展中心与恢复入口仍可使用。'
+              : 'Safe boot is on. Optional experiences are paused; the extension centre and recovery entry stay available.'}
+          </Text>
+          <Text variant="caption" tone="muted">
+            {safeBootExplanation(safeBootReason, locale === 'zh')}
+          </Text>
+        </View>
+      ) : null}
 
       {Object.keys(account.installed).length > 0 ? (
         <Pressable
@@ -409,5 +498,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.md,
+  },
+  safeBoot: {
+    marginTop: space.lg,
+    gap: 4,
+    padding: space.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
   },
 })

@@ -3,6 +3,10 @@ import test from 'node:test'
 
 import {
   accountOf,
+  installationStillCurrent,
+  stillOffered,
+  catalogChoices,
+  installedForEntry,
   compareVersions,
   emptyAccount,
   emptyState,
@@ -16,6 +20,7 @@ import {
   withInstalls,
   withMainExperience,
   withRemoved,
+  withRevokedGrants,
   withRevision,
   type InstallRecord,
 } from './state.ts'
@@ -48,6 +53,52 @@ function record(id: string, version = '1.0.0'): InstallRecord {
     document: document(id),
   }
 }
+
+test('a pending first install requires the exact release to remain available', () => {
+  const pkg = record('lr.test.one')
+  const bundle = record('lr.test.bundle')
+  const requested = [pkg, bundle]
+  assert.equal(stillOffered(requested, [pkg, bundle], []), true)
+  assert.equal(stillOffered(requested, [bundle], []), false)
+  assert.equal(stillOffered(requested, [pkg, bundle], [pkg]), false)
+  assert.equal(stillOffered(requested, [{ ...pkg, digest: 'c'.repeat(64) }, bundle], []), false)
+  assert.equal(stillOffered(requested, [pkg, bundle], [{ ...pkg, version: '0.1.0' }]), true)
+})
+
+test('an in-flight bundle cannot restore a revoked, removed or replaced member', () => {
+  const id = 'lr.test.one'
+  const first = withInstall(emptyState('device'), 'a', { ...record(id), grants: ['favorites.write'] })
+  const before = accountOf(first, 'a')
+  const valid = (state: typeof first) =>
+    installationStillCurrent(before, accountOf(state, 'a'), [{ id }, { id: 'lr.test.bundle' }])
+  assert.equal(valid(first), true)
+  assert.equal(valid(withRevokedGrants(first, 'a', id)), false)
+  assert.equal(valid(withRemoved(first, 'a', id)), false)
+  assert.equal(valid(withInstall(first, 'a', record(id, '2.0.0'))), false)
+  assert.equal(valid(withInstall(first, 'a', record('lr.test.bundle'))), false)
+  assert.equal(valid(withInstall(first, 'a', record('lr.test.unrelated'))), true)
+  assert.equal(valid(withRemoved(first, 'b', id)), true)
+})
+
+test('multiple catalog versions never share grants or trigger a spurious rollback', () => {
+  const account = emptyAccount()
+  const old = { ...record('lr.test.one'), status: 'published' }
+  const current = { ...old, version: '2.0.0', digest: 'b'.repeat(64) }
+  account.installed[old.id] = { ...current, grants: ['favorites.write'] }
+  assert.equal(installedForEntry(account, old), undefined)
+  assert.equal(installedForEntry(account, { ...current, digest: 'c'.repeat(64) }), undefined)
+  assert.deepEqual(installedForEntry(account, current)?.grants, ['favorites.write'])
+  for (const entries of [[old, current], [current, old]]) {
+    assert.deepEqual(catalogChoices(entries), [current])
+  }
+  assert.deepEqual(catalogChoices([old, { ...current, status: 'withdrawn' }]), [old])
+  assert.deepEqual(catalogChoices([old, { ...current, incompatible: 'platform' }]), [old])
+  assert.deepEqual(catalogChoices([{ ...current, incompatible: 'platform' }]), [])
+  const unavailable = { ...current, incompatible: 'preview_failed' }
+  assert.deepEqual(catalogChoices([old, unavailable], account), [])
+  assert.deepEqual(catalogChoices([old, { ...current, status: 'withdrawn' }], account), [old])
+  assert.deepEqual(catalogChoices([old, unavailable], emptyAccount()), [old])
+})
 
 test('a damaged stored blob keeps what can still be understood', () => {
   const state = normalizeState(
@@ -188,4 +239,22 @@ test('a revision only moves forward', () => {
   state = withRevision(state, 's|1', 3)
   assert.equal(accountOf(state, 's|1').revision, 5)
   assert.equal(ignoredKey('lr.test.one', '1.0.0'), 'lr.test.one@1.0.0')
+})
+
+test('revoking grants keeps the installed package and only clears that account package', () => {
+  let state = withInstall(emptyState('d'), 's|1', {
+    ...record('lr.test.one'),
+    grants: ['favorites.write', 'history.record'],
+  })
+  state = withInstall(state, 's|1', { ...record('lr.test.two'), grants: ['favorites.write'] })
+  state = withInstall(state, 's|2', { ...record('lr.test.one'), grants: ['history.record'] })
+  const before = accountOf(state, 's|1').installed['lr.test.one']!
+  const next = withRevokedGrants(state, 's|1', 'lr.test.one')
+  const one = accountOf(next, 's|1').installed['lr.test.one']!
+  assert.equal(one.version, before.version)
+  assert.equal(one.document, before.document)
+  assert.deepEqual(one.grants, [])
+  assert.deepEqual(accountOf(next, 's|1').installed['lr.test.two']!.grants, ['favorites.write'])
+  assert.deepEqual(accountOf(next, 's|2').installed['lr.test.one']!.grants, ['history.record'])
+  assert.equal(withRevokedGrants(next, 's|1', 'lr.test.one'), next)
 })

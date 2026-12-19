@@ -13,6 +13,7 @@ import { ScanLine, Wifi } from 'lucide-react-native'
 
 import { ApiError } from '../api'
 import { useApp } from '../AppContext'
+import { InterfaceLink } from '../extensions/InterfaceHost'
 import { Button } from '../components/Button'
 import { CodeScanner } from '../components/CodeScanner'
 import { Field } from '../components/Field'
@@ -245,6 +246,7 @@ export function ConnectScreen() {
             {t('connect.note')}
           </Text>
         </View>
+        <InterfaceLink />
       </ScrollView>
 
       <CodeScanner
