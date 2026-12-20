@@ -3,6 +3,8 @@ import test from 'node:test'
 
 import {
   fetchHistoryReplay,
+  pairDevice,
+  deviceLogin,
   normalizeBaseUrl,
   preparePlayback,
   removeHistoryEvents,
@@ -150,4 +152,27 @@ test('preparePlayback posts a negotiation body as JSON with Content-Type and kee
   assert.equal(headers.has('x-localreel-processing-trial'), false)
   await preparePlayback(connection, 9, { negotiation: body })
   assert.equal(new Headers(calls[1]?.init.headers).get('x-localreel-processing-trial'), '1')
+})
+
+test('pairing ends after eight seconds even when native fetch ignores abort', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let signal: AbortSignal | undefined
+  const fetch = t.mock.method(globalThis, 'fetch', (_url: string, init: RequestInit) => {
+    signal = init.signal!
+    return new Promise(() => {})
+  })
+  const result = pairDevice('local.test', 'sample', 'test')
+  t.mock.timers.tick(8000)
+  assert.equal(signal?.aborted, true)
+  await assert.rejects(result, { code: 'timeout' })
+  assert.equal(fetch.mock.callCount(), 1)
+})
+
+test('login distinguishes network failures from rejected credentials', async t => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('java.net.ConnectException') })
+  await assert.rejects(deviceLogin('local.test', 'name', 'test', 'phone'), { code: 'network' })
+  t.mock.restoreAll()
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ error: { code: 'invalid_code' } }, { status: 401 }))
+  await assert.rejects(pairDevice('local.test', 'sample', 'phone'), { status: 401, code: 'invalid_code' })
 })

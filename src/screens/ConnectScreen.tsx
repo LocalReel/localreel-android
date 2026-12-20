@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   KeyboardAvoidingView,
   Platform,
@@ -40,43 +40,37 @@ export function ConnectScreen() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
-  // A headline in the reader's language, plus the raw failure for the case
-  // where it is the only clue: java.net.NoRouteToHostException means nothing
-  // to a person, but it is what we have when the phone is on the wrong network.
+  const connecting = useRef(false)
   const [error, setError] = useState<{ headline: string; detail?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [scannerOpen, setScannerOpen] = useState(false)
 
-  // One place for every refusal, so a wrong password, a dead server and an
-  // expired code all read as the same kind of sentence.
-  const explain = (cause: unknown) => {
-    if (cause instanceof ApiError) {
-      setError({
-        headline:
-          cause.status === 401 || cause.status === 403
-            ? t('connect.rejected')
-            : t('connect.unreachable'),
-        detail: cause.message,
-      })
-    } else {
-      setError({
-        headline: t('connect.unreachable'),
-        detail: cause instanceof Error ? cause.message : String(cause),
-      })
-    }
-  }
-
-  const pair = async (server: string, code: string) => {
+  const attempt = async (viaCode: boolean, run: () => Promise<void>) => {
+    if (connecting.current) return
+    connecting.current = true
     setError(null)
     setBusy(true)
     try {
-      await signInWithCode(server, code)
+      await run()
     } catch (cause) {
-      explain(cause)
+      if (cause instanceof ApiError && cause.status === 0) {
+        setError({
+          headline: t(cause.code === 'timeout' ? 'connect.timeout' : 'connect.unreachable'),
+          detail: t('connect.networkHelp'),
+        })
+      } else if (cause instanceof ApiError && (cause.status === 401 || cause.status === 403)) {
+        setError({ headline: t(viaCode ? 'connect.invalidCode' : 'connect.rejected') })
+      } else {
+        setError({ headline: cause instanceof Error ? cause.message : t('connect.unreachable') })
+      }
     } finally {
+      connecting.current = false
       setBusy(false)
     }
   }
+
+  const pair = (server: string, value: string) =>
+    attempt(true, () => signInWithCode(server, value))
 
   const submit = async () => {
     setError(null)
@@ -92,20 +86,14 @@ export function ConnectScreen() {
       await pair(baseUrl, code)
       return
     }
-    setBusy(true)
-    try {
-      await signIn(baseUrl, username, password)
-    } catch (cause) {
-      explain(cause)
-    } finally {
-      setBusy(false)
-    }
+    await attempt(false, () => signIn(baseUrl, username, password))
   }
 
   // A scanned payload names the server and the code, so it is the whole form:
   // filling the fields first and asking for a second tap would be a step for
   // nobody. A code that is not ours never gets here; the sheet says so itself.
   const scanned = (payload: PairingPayload) => {
+    if (connecting.current) return
     setScannerOpen(false)
     setMode('code')
     setBaseUrl(payload.baseUrl)
@@ -198,6 +186,7 @@ export function ConnectScreen() {
                 onSubmitEditing={() => void submit()}
               />
               <Pressable
+                disabled={busy}
                 onPress={() => setScannerOpen(true)}
                 accessibilityRole="button"
                 style={styles.scanRow}
@@ -227,6 +216,7 @@ export function ConnectScreen() {
             loading={busy}
           />
           <Pressable
+            disabled={busy}
             onPress={() => {
               setMode(mode === 'code' ? 'password' : 'code')
               setError(null)

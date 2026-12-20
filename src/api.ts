@@ -132,55 +132,49 @@ export async function pairDevice(
   code: string,
   deviceName: string,
 ): Promise<DeviceLoginResponse> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
-  try {
-    const response = await fetch(`${normalizeBaseUrl(baseUrl)}/api/v1/auth/pair`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ code: code.trim(), name: deviceName }),
-      signal: controller.signal,
-    })
-    if (!response.ok) throw await readError(response)
-    return (await response.json()) as DeviceLoginResponse
-  } catch (cause) {
-    if (cause instanceof ApiError) throw cause
-    if (cause instanceof Error && cause.name === 'AbortError') {
-      throw new ApiError(0, 'timeout', t('error.timeout'))
-    }
-    throw new ApiError(0, 'network', cause instanceof Error ? cause.message : String(cause))
-  } finally {
-    clearTimeout(timer)
-  }
+  return connect(baseUrl, 'pair', { code: code.trim(), name: deviceName })
 }
-/** Sign in and receive a long-lived device token. */
+
 export async function deviceLogin(
   baseUrl: string,
   username: string,
   password: string,
   deviceName: string,
 ): Promise<DeviceLoginResponse> {
+  return connect(baseUrl, 'device', { username, password, name: deviceName })
+}
+
+// Native fetch may finish long after abort. Bound the entire exchange, including
+// the response body, and never retry a single-use code in the background.
+async function connect(
+  baseUrl: string,
+  endpoint: 'pair' | 'device',
+  body: Record<string, string>,
+): Promise<DeviceLoginResponse> {
+  const origin = normalizeBaseUrl(baseUrl)
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
-  try {
-    const response = await fetch(`${normalizeBaseUrl(baseUrl)}/api/v1/auth/device`, {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new ApiError(0, 'timeout', t('error.timeout')))
+      controller.abort()
+    }, 8000)
+  })
+  const exchange = async () => {
+    const response = await fetch(`${origin}/api/v1/auth/${endpoint}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ username, password, name: deviceName }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     })
     if (!response.ok) throw await readError(response)
     return (await response.json()) as DeviceLoginResponse
+  }
+  try {
+    return await Promise.race([exchange(), deadline])
   } catch (cause) {
     if (cause instanceof ApiError) throw cause
-    if (cause instanceof Error && cause.name === 'AbortError') {
-      throw new ApiError(0, 'timeout', t('error.timeout'))
-    }
-    throw new ApiError(
-      0,
-      'network',
-      cause instanceof Error ? cause.message : t('error.serverUnreachable'),
-    )
+    throw new ApiError(0, 'network', t('error.serverUnreachable'))
   } finally {
     clearTimeout(timer)
   }
