@@ -8,7 +8,7 @@
       "zh": "标准布局"
     },
     "version": "0.1.0",
-    "digest": "169fb252662093b12ba6d30b46fc372fd98abbf35456db55d37ab3eb8cefd5d4",
+    "digest": "af8cc6d29c25e084444ab3e7a19ed935140e253bc0587384cb02b7c5b5e750fb",
     "web": {
       "id": "localreel.standard.web",
       "routes": [
@@ -19,7 +19,57 @@
         "reels",
         "settings"
       ],
-      "start": "home"
+      "start": "home",
+      "pages": {
+        "home": {
+          "sections": [
+            "continue",
+            "shows",
+            "newest",
+            "reels"
+          ],
+          "desktopSections": [
+            "spotlight",
+            "continue",
+            "recent"
+          ]
+        },
+        "library": {
+          "sections": [
+            "header",
+            "filters",
+            "results"
+          ]
+        },
+        "reels": {
+          "sections": [
+            "feed",
+            "navigation"
+          ]
+        },
+        "settings": {
+          "sections": [
+            "playback",
+            "appearance",
+            "shortcuts",
+            "account",
+            "about"
+          ]
+        },
+        "show": {
+          "sections": [
+            "details",
+            "episodes"
+          ]
+        },
+        "watch": {
+          "sections": [
+            "player",
+            "meta",
+            "rail"
+          ]
+        }
+      }
     },
     "android": {
       "schema": "localreel.experience/v1",
@@ -58,7 +108,7 @@
       "zh": "媒体库优先"
     },
     "version": "0.1.0",
-    "digest": "83f017814a37d14e85aa489a5fd0c7d336b9feda0890542abe3c372a2706bacc",
+    "digest": "d802fda98c2173d88875438eeeb5331ef03152db4ab02d16e94d6e63383cd732",
     "web": {
       "id": "localreel.library.web",
       "routes": [
@@ -69,7 +119,57 @@
         "reels",
         "settings"
       ],
-      "start": "library"
+      "start": "library",
+      "pages": {
+        "home": {
+          "sections": [
+            "continue",
+            "shows",
+            "newest",
+            "reels"
+          ],
+          "desktopSections": [
+            "spotlight",
+            "continue",
+            "recent"
+          ]
+        },
+        "library": {
+          "sections": [
+            "header",
+            "filters",
+            "results"
+          ]
+        },
+        "reels": {
+          "sections": [
+            "feed",
+            "navigation"
+          ]
+        },
+        "settings": {
+          "sections": [
+            "playback",
+            "appearance",
+            "shortcuts",
+            "account",
+            "about"
+          ]
+        },
+        "show": {
+          "sections": [
+            "details",
+            "episodes"
+          ]
+        },
+        "watch": {
+          "sections": [
+            "player",
+            "meta",
+            "rail"
+          ]
+        }
+      }
     },
     "android": {
       "schema": "localreel.experience/v1",
@@ -243,7 +343,7 @@
       "zh": "短片优先"
     },
     "version": "0.1.0",
-    "digest": "c65b5761a6c52096eba296a15fa2639a358f833b22f9f76bc454a987a5fbd697",
+    "digest": "dda79cd0c4f61e139e825a64e582bd52121090752573a3865730cb83fab3de91",
     "web": {
       "id": "localreel.reels.web",
       "routes": [
@@ -252,7 +352,37 @@
         "watch",
         "settings"
       ],
-      "start": "reels"
+      "start": "reels",
+      "pages": {
+        "reels": {
+          "sections": [
+            "feed",
+            "navigation"
+          ]
+        },
+        "settings": {
+          "sections": [
+            "playback",
+            "appearance",
+            "shortcuts",
+            "account",
+            "about"
+          ]
+        },
+        "show": {
+          "sections": [
+            "details",
+            "episodes"
+          ]
+        },
+        "watch": {
+          "sections": [
+            "player",
+            "meta",
+            "rail"
+          ]
+        }
+      }
     },
     "android": {
       "schema": "localreel.experience/v1",
@@ -291,13 +421,23 @@
       "zh": "扩展中心"
     },
     "version": "0.1.0",
-    "digest": "be19164cb148d5d778dbd35a7c999c6128033a93c639fb33d667b7dc45d44817",
+    "digest": "161f5c93eaf50ea8c825d63e4d444fc8cfc34851843cd622187bbdde0ff07233",
     "web": {
       "id": "localreel.extensions.web",
       "routes": [
         "plugins",
         "plugin"
-      ]
+      ],
+      "pages": {
+        "plugins": {
+          "sections": [
+            "installed",
+            "trust",
+            "experiences",
+            "collections"
+          ]
+        }
+      }
     },
     "android": {
       "schema": "localreel.experience/v1",

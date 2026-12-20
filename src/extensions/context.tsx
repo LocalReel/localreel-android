@@ -13,6 +13,7 @@ import { AppState } from 'react-native'
 import type { Connection } from '../api.ts'
 import { ApiError } from '../api.ts'
 import { useApp } from '../AppContext'
+import { deviceArch } from './deviceArch'
 import {
   fetchEvents,
   fetchPreview,
@@ -210,7 +211,8 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
       // Opt-in unified catalogue. An older server ignores the extra query
       // parameters and answers with the legacy list only, so the old
       // experience flow keeps working without a separate fallback request.
-      const next = await fetchUnifiedCatalog(live, HOST_API)
+      const arch = deviceArch()
+      const next = await fetchUnifiedCatalog(live, HOST_API, arch)
       // A catalog asked of one server must never be installed into another
       // account that was signed in while the answer was travelling.
       if (connectionRef.current !== live || seq !== refreshNumber.current) return
@@ -235,6 +237,7 @@ export function ExtensionsProvider({ children }: { children: ReactNode }) {
       if (unified.length > 0) {
         const environment = buildDeviceEnvironment(
           stateRef.current?.accounts[serverKey] ?? emptyAccount(),
+          { arch },
         )
         mapped = await Promise.all(
           unified.map(async item => {

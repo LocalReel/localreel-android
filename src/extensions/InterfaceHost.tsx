@@ -3,12 +3,17 @@ import { ActivityIndicator, Pressable, View } from 'react-native'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
 import catalog from '../../vendor/experiences/catalog.json'
-import { choose, deviceSelection, selected, type Selection } from '../../vendor/experiences/selection'
+import previousCatalog from '../../vendor/experiences/previous.json'
+import { choose, deviceCatalog, deviceSelection, selected, type Selection } from '../../vendor/experiences/selection'
 import { useApp } from '../AppContext'
 import { Screen } from '../components/Screen'
 import { Text } from '../components/Text'
 import { space } from '../theme'
-import { bundledView } from './bundled'
+import { bundledView, type Source } from './bundled'
+import { useExtensions } from './context'
+import { deviceArch } from './deviceArch'
+import type { RuntimeCatalogResult } from './runtimeCatalog'
+import { loadAndroidRuntimeCatalog } from './runtimeTransport'
 
 const storageKey = 'localreel.interface.android'
 const Interface = createContext<{
@@ -47,14 +52,30 @@ export function InterfaceLink() {
 }
 
 export function InterfaceHost({ children }: { children: ReactNode }) {
-  const { prefs, theme } = useApp()
+  const { prefs, theme, connection } = useApp()
+  const { account } = useExtensions()
   const zh = prefs.language === 'zh'
   const [selection, setSelection] = useState<Selection | null>()
+  const [runtime, setRuntime] = useState<RuntimeCatalogResult | null>(null)
+  const [reloadAttempt, setReloadAttempt] = useState(0)
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
+    let live = true
+    setSelection(undefined)
+    setRuntime(null)
+    loadAndroidRuntimeCatalog(connection, catalog, account, deviceArch()).then(result => {
+      if (live) setRuntime(result)
+    }).catch(() => {
+      if (live) setRuntime({ catalog: [], source: 'offline', revision: null, diagnostics: ['catalog load failed'] })
+    })
+    return () => { live = false }
+  }, [connection?.baseUrl, connection?.user.id, reloadAttempt, account])
+
+  useEffect(() => {
+    if (!runtime) return
     let live = true
     async function read() {
       try {
@@ -69,7 +90,7 @@ export function InterfaceHost({ children }: { children: ReactNode }) {
     }
     void read()
     return () => { live = false }
-  }, [])
+  }, [runtime])
 
   async function save(next: Selection) {
     setBusy(true)
@@ -84,8 +105,9 @@ export function InterfaceHost({ children }: { children: ReactNode }) {
     }
   }
 
-  if (selection === undefined) return <ActivityIndicator />
-  const view = bundledView(catalog, selection)
+  if (!runtime || selection === undefined) return <ActivityIndicator />
+  const activeCatalog = deviceCatalog<Source>(catalog, previousCatalog, runtime.catalog, selection)
+  const view = bundledView(activeCatalog, selection)
   const manage = () => setEditing(true)
   if (view && !editing) {
     return (
@@ -103,14 +125,27 @@ export function InterfaceHost({ children }: { children: ReactNode }) {
           'Only the interface on this device changes. Media, progress, layout and permissions are kept.'}
       </Text>
       {failed && <Text tone="danger">{zh ? '无法读写本机存储。' : 'Device storage is unavailable.'}</Text>}
-      {catalog.map(item => {
+      <Text tone="muted" variant="small">
+        {runtime.source === 'server'
+          ? (zh ? `运行时目录 · 修订 ${runtime.revision ?? '?'} · ${runtime.catalog.length} 个兼容包` : `Runtime catalog · revision ${runtime.revision ?? '?'} · ${runtime.catalog.length} compatible packages`)
+          : (zh ? '服务器目录不可用 · 使用离线内置包恢复' : 'Server catalog unavailable · using offline bundled packages for recovery')}
+      </Text>
+      {runtime.source === 'server' && runtime.catalog.length === 0 && (
+        <Text tone="danger">{zh ? '服务器没有发布兼容的体验包。仍可选择本机自带的界面。' : 'No compatible experience is published on this server. Installed layouts are available below.'}</Text>
+      )}
+      {runtime.diagnostics.length > 0 && (
+        <Text tone="muted" variant="small">
+          {zh ? '目录诊断：' : 'Catalog diagnostics: '}{runtime.diagnostics.join('; ')}
+        </Text>
+      )}
+      {activeCatalog.map(item => {
         const slot = item.slot === 'main' ? 'main' : 'extensions'
-        const current = selected(catalog, selection, slot)
+        const current = selected(activeCatalog, selection, slot)
         const active = current === item
-        const label = zh ? item.name.zh : item.name.en
+        const label = zh ? (item.name?.zh ?? item.id) : (item.name?.en ?? item.id)
         const action = active ? (zh ? '移除' : 'Remove') : current ? (zh ? '切换' : 'Switch') : (zh ? '安装' : 'Install')
         return (
-          <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+          <View key={item.digest} style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
             <View style={{ flex: 1 }}>
               <Text variant="heading">{label}</Text>
               <Text tone="muted" variant="small">
@@ -133,6 +168,10 @@ export function InterfaceHost({ children }: { children: ReactNode }) {
       ) : (
         <Text tone="muted">{zh ? '请选择可用的主体验。' : 'Choose a working main interface to continue.'}</Text>
       )}
+      <Pressable accessibilityRole="button" disabled={busy} onPress={() => setReloadAttempt(value => value + 1)}
+        style={{ paddingVertical: space.md }}>
+        <Text tone="accent">{zh ? '刷新运行时目录' : 'Refresh runtime catalog'}</Text>
+      </Pressable>
     </Screen>
   )
 }

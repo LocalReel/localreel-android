@@ -18,6 +18,7 @@ import {
   User,
 } from 'lucide-react-native'
 
+import { FlowBrowse, FlowDetail } from './src/extensions/FlowScreens'
 import { AppProvider, useApp } from './src/AppContext'
 import { InterfaceHost, InterfaceLink, useInterface } from './src/extensions/InterfaceHost'
 import { ExtensionsProvider, useExtensions } from './src/extensions/context'
@@ -51,11 +52,11 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AppProvider>
-        <InterfaceHost>
-          <ExtensionsProvider>
+        <ExtensionsProvider>
+          <InterfaceHost>
             <Root />
-          </ExtensionsProvider>
-        </InterfaceHost>
+          </InterfaceHost>
+        </ExtensionsProvider>
       </AppProvider>
     </SafeAreaProvider>
   )
@@ -73,7 +74,9 @@ function ExtensionRoute() {
 function Root() {
   const { booting, connection, theme } = useApp()
 
-  const { ready, catalog } = useExtensions()
+  const { ready, catalog, safeBoot } = useExtensions()
+  const { view } = useInterface()
+  const flow = safeBoot ? null : view.flow
   if (booting || (connection && !ready)) {
     return (
       <>
@@ -114,7 +117,7 @@ function Root() {
   return (
     <>
       <StatusBar style={theme.isDark ? 'light' : 'dark'} />
-      <NavigationContainer key={`${catalog?.server_id ?? connection.baseUrl}|${connection.user.id}`} theme={navigationTheme}>
+      <NavigationContainer key={`${catalog?.server_id ?? connection.baseUrl}|${connection.user.id}|${flow?.id ?? 'default'}`} theme={navigationTheme}>
         <Stack.Navigator
           screenOptions={{
             headerShown: false,
@@ -122,7 +125,7 @@ function Root() {
             animation: 'fade',
           }}
         >
-          <Stack.Screen name="Main" component={MainTabs} />
+          <Stack.Screen name="Main" component={flow ? FlowBrowse : MainTabs} />
           <Stack.Screen
             name="SettingsPlayback"
             component={PlaybackSettings}
@@ -164,12 +167,12 @@ function Root() {
             options={{ animation: 'slide_from_right' }}
           />
           <Stack.Screen name="ExtPage" component={PackagePageScreen} options={{ animation: 'fade' }} />
-          <Stack.Screen name="Show" component={ShowScreen} />
-          <Stack.Screen
+          {(!flow || flow.detail) && <Stack.Screen name="Show" component={flow ? FlowDetail : ShowScreen} />}
+          {(!flow || flow.watch) && <Stack.Screen
             name="Watch"
             component={WatchScreen}
             options={{ presentation: 'card', animation: 'fade', gestureEnabled: false }}
-          />
+          />}
         </Stack.Navigator>
       </NavigationContainer>
     </>

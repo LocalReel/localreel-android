@@ -16,7 +16,7 @@ import type { ExpoConfig } from 'expo/config'
 const config: ExpoConfig = {
   name: 'LocalReel',
   slug: 'localreel-android',
-  version: '0.1.11',
+  version: '0.1.12',
   // Browsing stays upright (locked at runtime); the player unlocks landscape.
   orientation: 'default',
   scheme: 'localreel',
@@ -24,7 +24,7 @@ const config: ExpoConfig = {
   icon: './assets/icon.png',
   android: {
     package: 'com.localreel.android',
-    versionCode: 12,
+    versionCode: 13,
     predictiveBackGestureEnabled: false,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',

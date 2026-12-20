@@ -1,3 +1,5 @@
+import { useOptionalInterface } from '../extensions/InterfaceHost'
+import type { FlowControl, FlowTarget } from '../../vendor/experiences/flow'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
@@ -64,7 +66,17 @@ const SPEEDS = [1, 1.25, 1.5, 2] as const
  */
 export function WatchScreen({ route, navigation }: Props) {
   const { connection, prefs, theme, updatePrefs } = useApp()
-  const { account, nav, setPreference } = useExtensions()
+  const { account, nav, setPreference, safeBoot } = useExtensions()
+  const ui = useOptionalInterface()
+  const flowPlayer = safeBoot ? undefined : ui?.view.flow?.watch
+  const leave = useCallback((target: FlowTarget) => {
+    if (!navigation.isFocused()) return
+    if (target === 'start') navigation.popToTop()
+    else navigation.goBack()
+  }, [navigation])
+  const finish = useCallback(() => {
+    if (flowPlayer) leave(flowPlayer.ended)
+  }, [flowPlayer, leave])
   const [currentId, setCurrentId] = useState(route.params.id)
   const [queue] = useState<number[] | undefined>(route.params.queue)
   const [episodes, setEpisodes] = useState<Media[]>([])
@@ -82,7 +94,7 @@ export function WatchScreen({ route, navigation }: Props) {
   const playback = usePlayback(connection, currentId, compatible)
   const [queueIndex, setQueueIndex] = useState(0)
   const { onFirstFrame } = useHistoryRecorder(connection, detail?.id === currentId ? detail : null, detail?.series_id ?? null, queueIndex)
-  const episodesEnabled = Object.values(account.installed).some(item => item.capabilities?.includes('series.read') && item.document.endPolicy)
+  const episodesEnabled = !flowPlayer && Object.values(account.installed).some(item => item.capabilities?.includes('series.read') && item.document.endPolicy)
   const startedAt = useRef(route.params.startAt ?? 0)
 
   useEffect(() => {
@@ -143,6 +155,10 @@ export function WatchScreen({ route, navigation }: Props) {
         setSheetOpen(false)
         return true
       }
+      if (flowPlayer) {
+        leave(flowPlayer.back)
+        return true
+      }
       if (fullscreen) {
         void lockPortrait()
         setFullscreen(false)
@@ -151,7 +167,7 @@ export function WatchScreen({ route, navigation }: Props) {
       return false
     })
     return () => subscription.remove()
-  }, [fullscreen, sheetOpen])
+  }, [fullscreen, sheetOpen, flowPlayer, leave])
 
   useEffect(() => () => {
     void lockPortrait()
@@ -242,7 +258,10 @@ export function WatchScreen({ route, navigation }: Props) {
             playback.retry()
             setRetryToken(value => value + 1)
           }}
+          flowControls={flowPlayer?.controls}
+          onFlowEnd={flowPlayer ? finish : undefined}
           onBack={() => {
+            if (flowPlayer) return leave(flowPlayer.back)
             if (fullscreen) {
               void lockPortrait()
               setFullscreen(false)
@@ -253,7 +272,7 @@ export function WatchScreen({ route, navigation }: Props) {
         />
       ) : (
         <View style={styles.status}>
-          <Pressable onPress={() => navigation.goBack()} style={styles.back}>
+          <Pressable onPress={() => flowPlayer ? leave(flowPlayer.back) : navigation.goBack()} style={styles.back}>
             <ChevronLeft color={media.white} size={20} />
             <Text variant="small" tone="white">
               {t('watch.back')}
@@ -352,6 +371,8 @@ function WatchPlayer({
   onNext,
   onOpenEpisodes,
   onEndedCycle,
+  flowControls,
+  onFlowEnd,
   onBack,
   onRetry,
 }: {
@@ -377,6 +398,8 @@ function WatchPlayer({
   onNext: () => void
   onOpenEpisodes: () => void
   onEndedCycle: string
+  flowControls?: FlowControl[]
+  onFlowEnd?: () => void
   onBack: () => void
   onRetry: () => void
 }) {
@@ -477,6 +500,10 @@ function WatchPlayer({
       onSave(mediaId, player.duration, player.duration)
         endedRef.current = true
         setEnded(true)
+        if (onFlowEnd) {
+          onFlowEnd()
+          return
+        }
         // One table for both players: next episode is only "next" inside a
         // show; the classic player has no next-work target, so nextWork ends
         // on the finished card instead of silently advancing an episode.
@@ -497,7 +524,7 @@ function WatchPlayer({
         }
     })
     return () => listener.remove()
-  }, [mediaId, player, policy, nextId, onNext, onSave])
+  }, [mediaId, player, policy, nextId, onNext, onSave, onFlowEnd])
 
   useEffect(() => {
     if (appliedStart.current || startAt <= 0 || duration <= 0) return
@@ -684,7 +711,8 @@ function WatchPlayer({
             </View>
 
             <View style={styles.row}>
-              <Control
+              {(flowControls ?? ['toggle']).map(control => control === 'toggle' ? (
+              <Control key={control}
                 label={paused ? t('watch.play') : t('watch.pause')}
                 onPress={togglePause}
               >
@@ -694,6 +722,12 @@ function WatchPlayer({
                   <Pause color={media.white} size={24} fill={media.white} />
                 )}
               </Control>
+              ) : (
+                <Control key={control} label={control === 'rewind' ? '−10 s' : '+10 s'}
+                  onPress={() => { if (duration > 0) seek((position + (control === 'rewind' ? -10 : 10)) / duration) }}>
+                  <Text tone="white">{control === 'rewind' ? '−10' : '+10'}</Text>
+                </Control>
+              ))}
               {nextId ? (
                 <Control label={t('player.next')} onPress={onNext}>
                   <SkipForward color={media.white} size={23} fill={media.white} />
